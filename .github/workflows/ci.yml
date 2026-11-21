@@ -13,11 +13,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
+        with: { version: 12.9.1 }
       - uses: actions/setup-node@v4
-        with: { node-version: 24 }
-      - run: pnpm install --no-frozen-lockfile
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @av/api exec prisma generate
         env: { DATABASE_URL: "postgresql://av:av_dev_password@localhost:5461/av_test" }
       - run: pnpm typecheck
       - run: pnpm test
+      - run: pnpm --filter @av/api build
       - run: pnpm --filter @av/web build
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f apps/api/Dockerfile -t av-api:ci .
+      - run: docker build -f apps/web/Dockerfile -t av-web:ci .

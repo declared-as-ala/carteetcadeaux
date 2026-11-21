@@ -35,7 +35,7 @@ export default function Statistiques() {
           <div key={k.k} className="panel !p-4">
             <dt className="text-sm font-semibold">{k.label}</dt>
             <dd className="mt-1 font-display text-4xl">{s ? (s[k.k] as number) : '—'}</dd>
-            <p className="mt-1 text-xs text-muted">{k.def}</p>
+            <dd className="mt-1 text-xs text-muted">{k.def}</dd>
           </div>
         ))}
       </dl>

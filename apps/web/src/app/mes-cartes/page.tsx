@@ -33,7 +33,7 @@ export default function MyCards() {
       <ul className="space-y-5">
         {cards?.map((c, i) => (
           <li key={c.id} className={`rise ${i ? 'rise-2' : ''}`}>
-            <Link href={`/mes-cartes/${c.id}`} className="block rounded-[1.6rem] focus-visible:outline-offset-4" aria-label={`Ouvrir la carte ${c.merchant.name}`}>
+            <Link href={`/mes-cartes/${c.id}`} className="block rounded-[1.6rem] focus-visible:outline-offset-4">
               <LoyaltyCardFace card={c} compact />
             </Link>
             {c.merchant.status !== 'ACTIVE' && <p className="mt-2 text-sm text-warn">Service {c.merchant.status === 'SUSPENDED' ? 'suspendu' : c.merchant.status === 'CLOSED' ? 'fermé' : 'en préparation'} : consultation uniquement.</p>}

@@ -31,3 +31,11 @@ Commits : voir `git log` (dépôt local initialisé dans ce dossier ; aucun remo
 
 ## Blocages réels
 Aucun technique. Décisions Art Vision en attente (`DECISIONS.md`). Skills `web-design-guidelines` et `vercel-react-best-practices` non installés. Extension navigateur Claude non connectée (captures faites via Playwright).
+
+## Session 2 (2026-11-21) — état vérifié
+- [x] Builds de production web + API OK ; images Docker API/web construites ; **staging conteneurisé** (`docs/STAGING.md`) fonctionnel en HTTPS (Caddy `tls internal`) avec Mailpit.
+- [x] Upload de logo sécurisé (PNG/JPEG/WebP ≤ 512 Ko, signature vérifiée, SVG refusé) + aperçu UI ; testé API et E2E.
+- [x] OpenAPI complète (`docs/openapi.json`, `/docs`) avec test de couverture des routes réelles.
+- [x] E2E : 28 tests (client, salarié, gérant, super admin, réponse incertaine, axe-core WCAG 2.2 AA à 360/768/1280) exécutés contre le staging ; API : 75/75.
+- [x] CI émulée localement (lockfile gelé, typecheck, tests, builds) ; **workflow GitHub jamais exécuté** (pas de `act`).
+- [ ] Reste : fin de la passe E2E complète après le dernier correctif de test (manager.spec), `docs/UI_AUDIT.md`, TEST_REPORT à mettre à jour, tests iPhone/Android (`docs/PILOT_CHECKLIST.md`), audit Lighthouse/perf, Dockerfiles non « frozen-lockfile ».

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { SHOTS, buyViaApi, createCardViaApi, noHScroll, otpLogin, proSession } from './helpers';
 
 const run = Date.now();
+const gname = `Gaëlle${String(run).slice(-5)}`;
 const invitee = `nouveau-${run}@demo.test`;
 
 test.describe.serial('Dashboard Gérant (Café Jasmin)', () => {
@@ -48,7 +49,7 @@ test.describe.serial('Dashboard Gérant (Café Jasmin)', () => {
   });
 
   test('opérations, correction du dernier achat, statistiques, export CSV', async ({ browser, request, baseURL }) => {
-    const client = await createCardViaApi(request, `gm-${run}@demo.test`, 'cafe-jasmin', 'Gaëlle');
+    const client = await createCardViaApi(request, `gm-${run}@demo.test`, 'cafe-jasmin', gname);
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const api = ctx.request;
     const s = await proSession(api, 'gerant.jasmin@demo.test');
@@ -57,21 +58,21 @@ test.describe.serial('Dashboard Gérant (Café Jasmin)', () => {
     const page = await ctx.newPage();
     await page.goto('/pro/operations');
     await expect(page.getByRole('heading', { name: 'Opérations' })).toBeVisible();
-    const row = page.locator('li', { hasText: 'Gaëlle' });
+    const row = page.locator('li', { hasText: gname });
     await expect(row.first()).toBeVisible();
     // Seul le dernier achat de la carte propose « Annuler ».
-    await expect(page.locator('li', { hasText: 'Gaëlle' }).getByRole('button', { name: 'Annuler' })).toHaveCount(1);
+    await expect(page.locator('li', { hasText: gname }).getByRole('button', { name: 'Annuler' })).toHaveCount(1);
     await page.screenshot({ path: join(SHOTS, 'gerant-operations-1280.png'), fullPage: true });
 
-    await page.locator('li', { hasText: 'Gaëlle' }).getByRole('button', { name: 'Annuler' }).click();
+    await page.locator('li', { hasText: gname }).getByRole('button', { name: 'Annuler' }).click();
     const dlg = page.getByRole('dialog', { name: 'Annuler le dernier achat' });
     await expect(dlg).toBeVisible();
     await expect(dlg.getByRole('button', { name: 'Confirmer l’annulation' })).toBeDisabled();   // motif obligatoire
     await dlg.getByLabel(/Motif/).fill('Erreur de saisie constatée');
     await dlg.getByRole('button', { name: 'Confirmer l’annulation' }).click();
     await expect(page.getByText(/Correction enregistrée/)).toBeVisible();
-    await expect(page.getByText(/motif : Erreur de saisie constatée/)).toBeVisible();          // compensation visible, initial conservé
-    await expect(page.locator('li', { hasText: 'Gaëlle' }).getByRole('button', { name: 'Annuler' })).toHaveCount(0); // plus de chaînage
+    await expect(page.locator('li', { hasText: gname }).getByText(/motif : Erreur de saisie constatée/)).toBeVisible();          // compensation visible, initial conservé
+    await expect(page.locator('li', { hasText: gname }).getByRole('button', { name: 'Annuler' })).toHaveCount(0); // plus de chaînage
 
     // Statistiques : 4 KPI distincts + définitions
     await page.goto('/pro/statistiques');
@@ -86,7 +87,7 @@ test.describe.serial('Dashboard Gérant (Café Jasmin)', () => {
     expect(csv.status()).toBe(200);
     expect(csv.headers()['content-type']).toContain('text/csv');
     const text = await csv.text();
-    expect(text).toContain('Gaëlle');
+    expect(text).toContain(gname);
     expect(text).toContain('PURCHASE_REVERSAL');
     expect(text).not.toContain('Boulangerie');
     for (const w of [360, 768]) {
@@ -105,7 +106,7 @@ test.describe.serial('Dashboard Gérant (Café Jasmin)', () => {
     await page.waitForURL(/\/pro\/scanner/);
     await expect(page.getByRole('heading', { name: 'Boulangerie Blé Doré' })).toBeVisible();
     await page.goto('/pro/operations');
-    await expect(page.getByText('Gaëlle')).toHaveCount(0);
+    await expect(page.getByText(gname)).toHaveCount(0);
     await ctx.close();
   });
 });

@@ -17,6 +17,7 @@ const NEXT: Record<string, { to: string; label: string; danger?: boolean }[]> = 
   SUSPENDED: [{ to: 'ACTIVE', label: 'Réactiver' }, { to: 'CLOSED', label: 'Fermer', danger: true }],
   CLOSED: [],
 };
+const SUB: Record<string, string> = { NONE: 'Aucun', TRIAL: 'Essai', ACTIVE: 'Actif', PAST_DUE: 'Impayé', CANCELLED: 'Résilié' };
 const BEHAVIOR: Record<string, string> = {
   PREPARATION: 'Paramétrage et tests ; la page publique ne propose pas d’inscription réelle.',
   ACTIVE: 'Inscriptions, achats et utilisation des cadeaux autorisés.',
@@ -56,14 +57,14 @@ export default function Detail({ params }: { params: Promise<{ id: string }> }) 
   return (
     <main className="mx-auto max-w-3xl space-y-4 px-4 pt-safe pb-safe">
       <nav className="py-3"><Link href="/admin/commerces" className="min-h-[44px] py-3 text-sm font-semibold underline underline-offset-4">← Commerces</Link></nav>
-      <header><p className="eyebrow">/c/{d.slug}</p><h1 className="font-display text-4xl">{d.name}</h1></header>
+      <header><p className="text-xs font-bold tracking-[.08em] text-accent-text">/c/{d.slug}</p><h1 className="font-display text-4xl">{d.name}</h1></header>
       {msg && <p role={msg.ok ? 'status' : 'alert'} className={`panel font-semibold ${msg.ok ? 'text-ok' : 'text-danger'}`}>{msg.t}</p>}
 
       <section className="panel" aria-labelledby="st">
         <h2 id="st" className="font-display text-xl">État du service : {({ PREPARATION: 'En préparation', ACTIVE: 'Actif', SUSPENDED: 'Suspendu', CLOSED: 'Fermé' })[d.status]}</h2>
         <p className="mt-1 text-sm text-muted">{BEHAVIOR[d.status]}</p>
         <p className="mt-1 text-sm text-muted">Seuil : {d.program.threshold} · règles v{d.program.rulesVersion} {d.program.activatedAt ? `· verrouillées depuis le ${fmtDate(d.program.activatedAt)}` : '· modifiables avant activation'}</p>
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className="mt-3 grid gap-2 sm:flex sm:flex-wrap">
           {NEXT[d.status].map((n) => (
             <button key={n.to} className={`btn ${n.danger ? 'btn-danger' : 'btn-primary'}`}
                     onClick={() => { if (!n.danger || confirm('La fermeture est définitive. Continuer ?')) act(() => api(`/v1/admin/merchants/${id}/status`, { method: 'POST', body: { status: n.to } }), 'État mis à jour.'); }}>{n.label}</button>
@@ -71,7 +72,7 @@ export default function Detail({ params }: { params: Promise<{ id: string }> }) 
         </div>
         <label className="label mt-4" htmlFor="sub">Abonnement (suivi manuel, aucun paiement automatique)</label>
         <select id="sub" className="field" value={d.subscriptionStatus} onChange={(e) => act(() => api(`/v1/admin/merchants/${id}`, { method: 'PATCH', body: { subscriptionStatus: e.target.value } }), 'Statut d’abonnement mis à jour.')}>
-          {['NONE', 'TRIAL', 'ACTIVE', 'PAST_DUE', 'CANCELLED'].map((s) => <option key={s}>{s}</option>)}
+          {Object.entries(SUB).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
       </section>
 
@@ -115,8 +116,8 @@ export default function Detail({ params }: { params: Promise<{ id: string }> }) 
       <section className="panel" aria-labelledby="eq">
         <h2 id="eq" className="font-display text-xl">Gérant et accès</h2>
         <ul className="mt-2 divide-y divide-line text-sm">
-          {d.members.map((m) => <li key={m.id} className="flex justify-between gap-2 py-2"><span className="break-all">{m.email}</span><span className="text-muted">{m.role} · {m.status}</span></li>)}
-          {d.invitations.filter((i) => i.status === 'PENDING').map((i) => <li key={i.id} className="flex justify-between gap-2 py-2"><span className="break-all">{i.email}</span><span className="text-warn">invité · {i.role}</span></li>)}
+          {d.members.map((m) => <li key={m.id} className="flex justify-between gap-2 py-2"><span className="min-w-0 break-words [overflow-wrap:anywhere]">{m.email}</span><span className="shrink-0 text-muted">{m.role} · {m.status}</span></li>)}
+          {d.invitations.filter((i) => i.status === 'PENDING').map((i) => <li key={i.id} className="flex justify-between gap-2 py-2"><span className="min-w-0 [overflow-wrap:anywhere]">{i.email}</span><span className="shrink-0 text-warn">invité · {i.role}</span></li>)}
         </ul>
         <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); act(async () => { await api(`/v1/admin/merchants/${id}/invitations`, { method: 'POST', body: { email: mgr, role: 'MANAGER' } }); setMgr(''); }, 'Invitation gérant créée.'); }}>
           <label className="sr-only" htmlFor="mg">E-mail du gérant</label>

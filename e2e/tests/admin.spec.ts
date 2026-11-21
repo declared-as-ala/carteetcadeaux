@@ -41,14 +41,14 @@ test.describe.serial('Dashboard Super Admin', () => {
       await page.screenshot({ path: join(SHOTS, 'admin-liste-1280.png'), fullPage: true });
       await page.getByRole('button', { name: 'Nouveau commerce' }).click();
       await page.getByLabel('Slug (URL stable)').fill(slug);
-      await page.getByLabel('Nom', { exact: true }).fill('Salon E2E');
+      await page.getByLabel('Nom', { exact: true }).fill(`Salon E2E ${slug}`);
       await page.getByLabel('Offre affichée').fill('Dix coupes = une offerte');
       await page.getByLabel('Libellé du cadeau').fill('Une coupe offerte');
       await page.getByLabel('Conditions du programme').fill('Conditions de test du salon E2E.');
       await page.getByLabel('E-mail du gérant (invitation)').fill(`boss-${slug}@demo.test`);
       await page.getByRole('button', { name: 'Créer (en préparation)' }).click();
-      await expect(page.getByRole('link', { name: /Salon E2E/ })).toBeVisible();
-      await expect(page.getByRole('link', { name: /Salon E2E/ })).toContainText('En préparation');
+      await expect(page.getByRole('link', { name: new RegExp(`Salon E2E ${slug}`) })).toBeVisible();
+      await expect(page.getByRole('link', { name: new RegExp(`Salon E2E ${slug}`) })).toContainText('En préparation');
       // slug en doublon → erreur claire
       await page.getByRole('button', { name: 'Nouveau commerce' }).click();
       await page.getByLabel('Slug (URL stable)').fill(slug);
@@ -64,8 +64,8 @@ test.describe.serial('Dashboard Super Admin', () => {
       test.skip(!process.env.E2E_ADMIN_TOTP, 'MFA non établi');
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto('/admin/commerces');
-      await page.getByRole('link', { name: /Salon E2E/ }).click();
-      await expect(page.getByRole('heading', { name: 'Salon E2E' })).toBeVisible();
+      await page.getByRole('link', { name: new RegExp(`Salon E2E ${slug}`) }).click();
+      await expect(page.getByRole('heading', { name: `Salon E2E ${slug}` })).toBeVisible();
       await expect(page.getByText(/En préparation/).first()).toBeVisible();
 
       // Logo : SVG refusé côté interface ; PNG → aperçu → téléversement
@@ -75,7 +75,7 @@ test.describe.serial('Dashboard Super Admin', () => {
       await expect(page.getByAltText('Aperçu du nouveau logo')).toBeVisible();
       await page.getByRole('button', { name: 'Téléverser ce logo' }).click();
       await expect(page.getByText('Logo mis à jour.')).toBeVisible();
-      await expect(page.getByAltText('Logo de Salon E2E')).toBeVisible();
+      await expect(page.getByAltText(`Logo de Salon E2E ${slug}`)).toBeVisible();
       expect(await noHScroll(page)).toBe(true);
       await page.screenshot({ path: join(SHOTS, 'admin-detail-390.png'), fullPage: true });
       // Le logo est servi publiquement, inerte
