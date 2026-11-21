@@ -2,11 +2,8 @@ import Link from 'next/link';
 import { ReactNode } from 'react';
 
 export function BrandMark({ size = 36 }: { size?: number }) {
-  return (
-    <span aria-hidden className="grid shrink-0 place-items-center rounded-[10px] bg-navy" style={{ width: size, height: size }}>
-      <svg viewBox="0 0 24 24" width={size * 0.62} height={size * 0.62} fill="none"><circle cx="12" cy="12" r="8" stroke="#06b6d4" strokeWidth="2.4" /><circle cx="12" cy="12" r="3.2" fill="#2563eb" /></svg>
-    </span>
-  );
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src="/logo-mark.png" alt="" aria-hidden width={size} height={size} className="shrink-0" />;
 }
 
 /** Coque des pages publiques et client : en-tete sobre + pied de page legal. `narrow` : colonne de lecture. */
@@ -15,8 +12,8 @@ export function PublicShell({ children, narrow = true, nav = true }: { children:
     <div className="flex min-h-dvh flex-col">
       <header className="border-b border-line bg-card/90 pt-[var(--safe-top)] backdrop-blur">
         <div className={`mx-auto flex h-14 items-center justify-between gap-3 px-4 ${narrow ? 'max-w-2xl' : 'max-w-6xl lg:px-8'}`}>
-          {/* Nom d attente : Art Vision n a pas encore arrete son nom commercial. */}
-          <Link href="/" className="flex min-h-[44px] items-center gap-2.5 font-display text-[17px] font-bold"><BrandMark />Art Vision</Link>
+          
+          <Link href="/" className="flex min-h-[44px] items-center gap-2.5 font-display text-[17px] font-bold"><BrandMark size={40} /><span>Carte Fidélité</span></Link>
           {nav && (
             <nav aria-label="Navigation" className="flex items-center gap-1 text-sm font-semibold">
               <Link href="/aide" className="flex min-h-[44px] items-center rounded-lg px-3 text-muted hover:bg-paper hover:text-ink">Aide</Link>

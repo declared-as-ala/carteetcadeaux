@@ -1,15 +1,25 @@
 {
-  "name": "Art Vision — Fidélité",
+  "name": "Carte Fidélité",
   "short_name": "Fidélité",
-  "description": "Mes cartes de fidélité. Icône et nom provisoires, à remplacer par la charte Art Vision.",
+  "description": "Mes cartes de fidélité.",
   "start_url": "/mes-cartes",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f4f7fb",
+  "background_color": "#ffffff",
   "theme_color": "#0b2545",
   "lang": "fr",
   "icons": [
-    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
-    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/logo-mark.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
   ]
 }

@@ -12,8 +12,8 @@ export interface NavItem { href: string; label: string; short?: string; icon: Re
  * - >= lg : barre laterale marine fixe (navigation complete, identite en haut, deconnexion en bas)
  * - < lg  : en-tete compact + barre de navigation basse (zone du pouce) ; les entrees secondaires dans « Plus »
  */
-export function AppShell({ brand, sub, badge, nav, onLogout, accent, children }: {
-  brand: string; sub: string; badge?: ReactNode; nav: NavItem[]; onLogout: () => void; accent?: string; children: ReactNode;
+export function AppShell({ brand, sub, logo, badge, nav, onLogout, accent, children }: {
+  brand: string; sub: string; logo?: string; badge?: ReactNode; nav: NavItem[]; onLogout: () => void; accent?: string; children: ReactNode;
 }) {
   const path = usePathname();
   const [more, setMore] = useState(false);
@@ -27,7 +27,7 @@ export function AppShell({ brand, sub, badge, nav, onLogout, accent, children }:
       {/* Sidebar bureau */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col bg-navy text-white lg:flex" aria-label="Navigation principale">
         <div className="flex items-center gap-3 px-5 pb-5 pt-6">
-          <span aria-hidden className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-lg font-bold" style={{ background: accent ?? 'var(--brand)' }}>{initial}</span>
+          {logo ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={logo} alt="" aria-hidden width={40} height={40} className="h-10 w-10 shrink-0 rounded-xl bg-white" /> : <span aria-hidden className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-lg font-bold" style={{ background: accent ?? 'var(--brand)' }}>{initial}</span>}
           <div className="min-w-0">
             <p className="truncate font-display text-[15px] font-bold leading-tight">{brand}</p>
             <p className="truncate text-xs text-white/60">{sub}</p>
@@ -53,7 +53,7 @@ export function AppShell({ brand, sub, badge, nav, onLogout, accent, children }:
       {/* En-tete mobile */}
       <header className="sticky top-0 z-20 border-b border-line bg-card/95 pt-[var(--safe-top)] backdrop-blur lg:hidden">
         <div className="mx-auto flex h-14 max-w-3xl items-center gap-3 px-4">
-          <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-sm font-bold text-white" style={{ background: accent ?? 'var(--brand)' }}>{initial}</span>
+          {logo ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={logo} alt="" aria-hidden width={32} height={32} className="h-8 w-8 shrink-0 rounded-lg" /> : <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-sm font-bold text-white" style={{ background: accent ?? 'var(--brand)' }}>{initial}</span>}
           <div className="min-w-0 flex-1">
             <p className="truncate font-display text-[15px] font-bold leading-tight">{brand}</p>
             <p className="truncate text-xs text-muted">{sub}</p>

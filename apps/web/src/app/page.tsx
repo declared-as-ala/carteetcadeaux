@@ -15,7 +15,9 @@ export default function Home() {
     <PublicShell narrow={false}>
       <section className="grid items-center gap-10 py-6 lg:grid-cols-[1.1fr_.9fr] lg:py-14">
         <div className="rise">
-          <p className="badge badge-cyan">Fidélité de proximité</p>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo.png" alt="Carte Fidélité" width={240} height={131} className="h-auto w-[200px] sm:w-[240px]" />
+          <p className="badge badge-cyan mt-4">Fidélité de proximité</p>
           <h1 className="mt-4 text-[2.5rem] font-extrabold leading-[1.05] sm:text-5xl lg:text-[3.4rem]">Votre carte de fidélité, <span className="text-brand">toujours dans la poche.</span></h1>
           <p className="mt-5 max-w-xl text-lg text-muted">Une carte par commerce, dans votre navigateur. Scannez l’affiche au comptoir pour créer la vôtre ; votre commerçant valide chaque achat.</p>
           <div className="mt-7 flex flex-col gap-3 sm:flex-row">

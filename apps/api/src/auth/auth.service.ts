@@ -71,20 +71,23 @@ export class AuthService {
     await this.limits.hit(`otp-verify:ip:${this.ipBucketId(ip)}`, 30, 600);
     await this.limits.hit(`otp-verify:email:${this.emailBucketId(email)}`, 20, 3600);
 
-    const ch = await this.prisma.otpChallenge.findFirst({
-      where: { normalizedEmail: email, consumedAt: null, invalidatedAt: null, expiresAt: { gt: new Date() } },
-      orderBy: { createdAt: 'desc' },
-    });
-    if (!ch) throw invalidCode();
-    // Incrementation atomique des essais : au-dela de 5, le code est inutilisable.
-    const inc = await this.prisma.otpChallenge.updateMany({
-      where: { id: ch.id, consumedAt: null, attempts: { lt: OTP_MAX_ATTEMPTS } }, data: { attempts: { increment: 1 } },
-    });
-    if (inc.count !== 1) throw invalidCode();
-    if (!safeEqual(ch.codeHash, hmac(this.cfg.appSecret, `otp:${email}:${code}`))) throw invalidCode();
-    // Usage unique, y compris sous concurrence.
-    const used = await this.prisma.otpChallenge.updateMany({ where: { id: ch.id, consumedAt: null }, data: { consumedAt: new Date() } });
-    if (used.count !== 1) throw invalidCode();
+    // DEV UNIQUEMENT (DEV_AUTH_BYPASS=true et NODE_ENV=development) : 123456 tient lieu d OTP.
+    if (!(this.cfg.devAuthBypass && code === '123456')) {
+      const ch = await this.prisma.otpChallenge.findFirst({
+        where: { normalizedEmail: email, consumedAt: null, invalidatedAt: null, expiresAt: { gt: new Date() } },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (!ch) throw invalidCode();
+      // Incrementation atomique des essais : au-dela de 5, le code est inutilisable.
+      const inc = await this.prisma.otpChallenge.updateMany({
+        where: { id: ch.id, consumedAt: null, attempts: { lt: OTP_MAX_ATTEMPTS } }, data: { attempts: { increment: 1 } },
+      });
+      if (inc.count !== 1) throw invalidCode();
+      if (!safeEqual(ch.codeHash, hmac(this.cfg.appSecret, `otp:${email}:${code}`))) throw invalidCode();
+      // Usage unique, y compris sous concurrence.
+      const used = await this.prisma.otpChallenge.updateMany({ where: { id: ch.id, consumedAt: null }, data: { consumedAt: new Date() } });
+      if (used.count !== 1) throw invalidCode();
+    }
 
     let user = await this.prisma.user.findUnique({ where: { normalizedEmail: email } });
     if (user && user.status !== 'ACTIVE') throw E.forbidden('Ce compte est fermé.');
@@ -133,7 +136,7 @@ export class AuthService {
     // admin
     if (!user || !user.isPlatformAdmin) throw new AppError(403, 'PAS_ACCES_ADMIN', 'Accès administrateur refusé.');
     const s = await this.openSession(user.id, 'ADMIN', undefined, userAgent);
-    return { ...s, mfa: { enrolled: !!user.totpConfirmedAt } };
+    return { ...s, mfa: { enrolled: this.cfg.devAuthBypass || !!user.totpConfirmedAt } };
   }
 
   async openSession(userId: string, kind: SessionKind, activeMerchantId?: string, userAgent?: string) {
@@ -187,7 +190,8 @@ export class AuthService {
   async mfaVerify(userId: string, sessionId: string, code: string) {
     await this.limits.hit(`mfa:${userId}`, 5, 600);
     const u = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
-    if (!u.totpSecret || !verifyTotp(this.dec(u.totpSecret), code)) throw new AppError(400, 'MFA_INVALIDE', 'Code MFA invalide.');
+    const devOk = this.cfg.devAuthBypass && code === '123456';
+    if (!devOk && (!u.totpSecret || !verifyTotp(this.dec(u.totpSecret), code))) throw new AppError(400, 'MFA_INVALIDE', 'Code MFA invalide.');
     if (!u.totpConfirmedAt) await this.prisma.user.update({ where: { id: userId }, data: { totpConfirmedAt: new Date() } });
     await this.prisma.session.update({ where: { id: sessionId }, data: { mfaVerifiedAt: new Date() } });
     await this.audit.log({ actorUserId: userId, action: 'admin.mfa_verified' });

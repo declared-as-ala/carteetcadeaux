@@ -6,11 +6,11 @@ const display = Manrope({ subsets: ['latin'], variable: '--font-display', displa
 const sans = Figtree({ subsets: ['latin'], variable: '--font-sans', display: 'swap' });
 
 export const metadata: Metadata = {
-  title: { default: 'Art Vision — Fidélité', template: '%s · Art Vision' },
+  title: { default: 'Carte Fidélité', template: '%s · Carte Fidélité' },
   description: 'Votre carte de fidélité dans le navigateur, chez vos commerces de proximité.',
   manifest: '/manifest.webmanifest',
   appleWebApp: { capable: true, title: 'Fidélité', statusBarStyle: 'default' },
-  icons: { icon: '/icon.svg', apple: '/icon.svg' },
+  icons: { icon: [{ url: '/favicon.png', sizes: '32x32', type: 'image/png' }], apple: '/apple-touch-icon.png' },
   robots: { index: true, follow: true },
 };
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#0b2545' };
