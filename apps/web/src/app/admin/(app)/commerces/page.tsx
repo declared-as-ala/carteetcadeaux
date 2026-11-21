@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '@/lib/api';
 import { Dialog, EmptyState, KpiCard, Loading, Notice, PageHeader, Skeleton, Spinner, StatusBadge } from '@/components/ui';
 
-interface Row { id: string; slug: string; name: string; status: string; subscriptionStatus: string; cards: number; threshold?: number }
+interface Row { id: string; slug: string; name: string; status: string; subscriptionStatus: string; cards: number; threshold?: number; isDemo?: boolean }
 const SUB: Record<string, string> = { NONE: 'Aucun', TRIAL: 'Essai', ACTIVE: 'Actif', PAST_DUE: 'Impayé', CANCELLED: 'Résilié' };
 const INIT = { slug: '', name: '', offerText: '', termsText: '', rewardLabel: '', eligibilityText: 'Un achat éligible payé', threshold: 10, managerEmail: '', timezone: 'Europe/Paris', primaryColor: '#2563eb', accentColor: '#06b6d4' };
 
@@ -48,7 +48,7 @@ export default function Commerces() {
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id}>
-                  <td data-label="Commerce"><Link href={`/admin/commerces/${r.id}`} className="inline-flex min-h-[44px] items-center font-semibold text-ink hover:text-brand md:min-h-0">{r.name}</Link><span className="block text-xs text-muted">/c/{r.slug}</span></td>
+                  <td data-label="Commerce"><Link href={`/admin/commerces/${r.id}`} className="inline-flex min-h-[44px] items-center font-semibold text-ink hover:text-brand md:min-h-0">{r.name}</Link><span className="block text-xs text-muted">/c/{r.slug}{r.isDemo && <span className="ml-2 badge badge-cyan !py-0.5">Démo</span>}</span></td>
                   <td data-label="État"><StatusBadge status={r.status} /></td>
                   <td data-label="Cartes" className="tnum">{r.cards}</td>
                   <td data-label="Seuil" className="tnum">{r.threshold}</td>

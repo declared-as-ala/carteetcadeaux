@@ -134,6 +134,7 @@ model Merchant {
   logoData           Bytes?             @map("logo_data")
   logoMime           String?            @map("logo_mime")
   logoVersion        Int                @default(0) @map("logo_version")
+  isDemo             Boolean            @default(false) @map("is_demo")
   primaryColor       String             @default("#0F4C3A") @map("primary_color")
   accentColor        String             @default("#B87333") @map("accent_color")
   timezone           String             @default("Europe/Paris")

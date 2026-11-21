@@ -63,7 +63,7 @@ export class AdminController {
   async list() {
     const ms = await this.prisma.merchant.findMany({ orderBy: { createdAt: 'desc' }, include: { program: true, _count: { select: { cards: true } } } });
     return ms.map((m) => ({
-      id: m.id, slug: m.slug, name: m.name, status: m.status, subscriptionStatus: m.subscriptionStatus, cards: m._count.cards,
+      id: m.id, slug: m.slug, name: m.name, status: m.status, subscriptionStatus: m.subscriptionStatus, cards: m._count.cards, isDemo: m.isDemo,
       threshold: m.program?.threshold, rulesVersion: m.program?.rulesVersion,
     }));
   }

@@ -10,9 +10,10 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate deploy",
     "prisma:dev": "prisma migrate dev",
-    "seed": "tsx src/seed.ts",
     "test": "vitest run",
-    "openapi": "tsx src/openapi-export.ts"
+    "openapi": "tsx src/openapi-export.ts",
+    "seed:admin": "tsx src/seed.ts admin",
+    "seed:demo": "tsx src/seed.ts demo"
   },
   "dependencies": {
     "@nestjs/common": "^12.5.1",
