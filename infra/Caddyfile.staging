@@ -1,0 +1,6 @@
+# Staging local : certificat auto-signe (Caddy internal CA). Pour un telephone reel : voir docs/STAGING.md (HTTPS valide requis pour la camera).
+{$SITE_DOMAIN:localhost} {
+	tls internal
+	encode gzip
+	reverse_proxy web:3000
+}

@@ -11,7 +11,8 @@
     "prisma:migrate": "prisma migrate deploy",
     "prisma:dev": "prisma migrate dev",
     "seed": "tsx src/seed.ts",
-    "test": "vitest run"
+    "test": "vitest run",
+    "openapi": "tsx src/openapi-export.ts"
   },
   "dependencies": {
     "@nestjs/common": "^12.5.1",
@@ -20,6 +21,7 @@
     "@nestjs/swagger": "^12.1.2",
     "@prisma/client": "^6.19.3",
     "cookie-parser": "^1.4.7",
+    "express": "^5.3.0",
     "helmet": "^8.3.0",
     "nodemailer": "^10.6.1",
     "qrcode": "^1.5.4",

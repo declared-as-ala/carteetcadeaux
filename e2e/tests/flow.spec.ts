@@ -1,36 +1,7 @@
 import { Browser, BrowserContext, Page, expect, test } from '@playwright/test';
-import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { Client } from 'pg';
 
-// Prerequis : API (:4000, NODE_ENV=development => e-mails captures dans apps/api/.dev-mails), web (:3000), seed charge.
-const MAILS = join(__dirname, '..', '..', 'apps', 'api', '.dev-mails');
-const DB = process.env.E2E_DATABASE_URL ?? 'postgresql://av:av_dev_password@localhost:5461/av_dev';
-const SHOTS = join(__dirname, '..', 'screenshots');
-
-async function resetLimits() {
-  const c = new Client({ connectionString: DB }); await c.connect();
-  await c.query('DELETE FROM rate_limit_events'); await c.query('DELETE FROM otp_challenges'); await c.end();
-}
-function lastCode(email: string): string {
-  const files = readdirSync(MAILS).sort().reverse();
-  for (const f of files) {
-    const m = JSON.parse(readFileSync(join(MAILS, f), 'utf8'));
-    if (m.to === email && /\d{6}/.test(m.text)) return /(\d{6})/.exec(m.text)![1];
-  }
-  throw new Error('code introuvable');
-}
-async function otpLogin(page: Page, email: string, firstName?: string) {
-  await resetLimits();
-  await page.getByLabel('Adresse e-mail').fill(email);
-  if (firstName) await page.getByLabel(/Prénom/).fill(firstName);
-  await page.getByRole('button', { name: 'Recevoir mon code' }).click();
-  await expect(page.getByLabel('Code de vérification')).toBeVisible();
-  await page.waitForTimeout(400);
-  await page.getByLabel('Code de vérification').fill(lastCode(email));
-  await page.getByRole('button', { name: 'Valider' }).click();
-}
-const noHScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+import { SHOTS, noHScroll, otpLogin } from './helpers';
 
 const email = `e2e-${Date.now()}@demo.test`;
 let backup = '';

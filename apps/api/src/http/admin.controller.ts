@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Patch, Post, Query, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, ParseUUIDPipe, Patch, Post, Query, Req, Res } from '@nestjs/common';
 import { MerchantStatus } from '@prisma/client';
 import { Response } from 'express';
 import * as QRCode from 'qrcode';
@@ -35,6 +35,16 @@ const TRANSITIONS: Record<MerchantStatus, MerchantStatus[]> = {
   SUSPENDED: ['ACTIVE', 'CLOSED'],
   CLOSED: [],
 };
+/** Detecte le vrai format par signature (le Content-Type declare ne suffit pas). SVG volontairement refuse (XSS). */
+export function sniffImage(b: Buffer): { mime: string } | null {
+  if (b.length > 24 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
+    const w = b.readUInt32BE(16), h = b.readUInt32BE(20);
+    return w > 0 && h > 0 && w <= 2048 && h <= 2048 ? { mime: 'image/png' } : null;
+  }
+  if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return { mime: 'image/jpeg' };
+  if (b.length > 12 && b.subarray(0, 4).toString() === 'RIFF' && b.subarray(8, 12).toString() === 'WEBP') return { mime: 'image/webp' };
+  return null;
+}
 const xml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]!));
 
 @Controller('v1/admin')
@@ -112,6 +122,32 @@ export class AdminController {
       await this.audit.log({ actorUserId: ctx.user.id, merchantId: id, action: 'merchant.updated', targetType: 'merchant', targetId: id, metadata: { fields: Object.keys(b) } }, tx);
     });
     return { ok: true };
+  }
+
+  /** Logo : corps binaire brut (PNG/JPEG/WebP, 512 Ko max, 2048 px max pour PNG). */
+  @Post('merchants/:id/logo')
+  @Access('admin')
+  @HttpCode(200)
+  async uploadLogo(@CurrentCtx() ctx: Ctx, @Param('id', ParseUUIDPipe) id: string, @Req() req: { body: unknown; headers: Record<string, string> }) {
+    const m = await this.prisma.merchant.findUnique({ where: { id } });
+    if (!m) throw new AppError(404, 'COMMERCE_INCONNU', 'Commerce introuvable.');
+    const body = req.body;
+    if (!Buffer.isBuffer(body) || body.length === 0) throw new AppError(415, 'LOGO_FORMAT', 'Envoyez un fichier PNG, JPEG ou WebP (SVG refusé).');
+    if (body.length > 512 * 1024) throw new AppError(413, 'LOGO_TROP_GROS', 'Logo trop volumineux (512 Ko maximum).');
+    const kind = sniffImage(body);
+    if (!kind || kind.mime !== req.headers['content-type']) throw new AppError(415, 'LOGO_FORMAT', 'Fichier invalide : PNG (≤ 2048 px), JPEG ou WebP uniquement.');
+    const version = m.logoVersion + 1;
+    await this.prisma.merchant.update({ where: { id }, data: { logoData: new Uint8Array(body), logoMime: kind.mime, logoVersion: version, logoUrl: `/api/v1/public/merchants/${m.slug}/logo?v=${version}` } });
+    await this.audit.log({ actorUserId: ctx.user.id, merchantId: id, action: 'merchant.logo_uploaded', metadata: { bytes: body.length, mime: kind.mime } });
+    return { logoUrl: `/api/v1/public/merchants/${m.slug}/logo?v=${version}` };
+  }
+
+  @Delete('merchants/:id/logo')
+  @Access('admin')
+  @HttpCode(204)
+  async deleteLogo(@CurrentCtx() ctx: Ctx, @Param('id', ParseUUIDPipe) id: string) {
+    await this.prisma.merchant.update({ where: { id }, data: { logoData: null, logoMime: null, logoUrl: null } });
+    await this.audit.log({ actorUserId: ctx.user.id, merchantId: id, action: 'merchant.logo_removed' });
   }
 
   @Post('merchants/:id/status')

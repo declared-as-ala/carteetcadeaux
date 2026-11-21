@@ -1,12 +1,12 @@
 'use client';
 import Link from 'next/link';
 import { use, useCallback, useEffect, useState } from 'react';
-import { ApiError, api, fmtDate } from '@/lib/api';
+import { ApiError, api, fmtDate, uploadBinary } from '@/lib/api';
 import { useMe } from '@/lib/useMe';
 
 interface Detail {
   id: string; slug: string; name: string; status: 'PREPARATION' | 'ACTIVE' | 'SUSPENDED' | 'CLOSED'; subscriptionStatus: string; publicUrl: string;
-  primaryColor: string; accentColor: string; timezone: string; offerText: string;
+  primaryColor: string; accentColor: string; timezone: string; offerText: string; logoUrl: string | null;
   program: { threshold: number; rewardLabel: string; rulesVersion: number; activatedAt: string | null };
   invitations: { id: string; email: string; role: string; status: string }[]; members: { id: string; email: string; role: string; status: string }[];
 }
@@ -31,6 +31,8 @@ export default function Detail({ params }: { params: Promise<{ id: string }> }) 
   const [audit, setAudit] = useState<Audit[]>([]);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [mgr, setMgr] = useState('');
+  const [file, setFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
   const [poster, setPoster] = useState({ title: '', subtitle: '' });
   const load = useCallback(async () => {
     try { setD(await api<Detail>(`/v1/admin/merchants/${id}`)); setAudit(await api<Audit[]>(`/v1/admin/audit?merchantId=${id}&limit=30`)); }
@@ -38,6 +40,13 @@ export default function Detail({ params }: { params: Promise<{ id: string }> }) 
   }, [id]);
   useEffect(() => { if (me?.mfaVerified) load(); else if (me) location.href = '/admin/connexion'; }, [me, load]);
 
+  function pick(f: File | null) {
+    setMsg(null); setFile(null); if (preview) URL.revokeObjectURL(preview); setPreview(null);
+    if (!f) return;
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(f.type)) { setMsg({ ok: false, t: 'Format refusé : PNG, JPEG ou WebP uniquement (SVG non accepté).' }); return; }
+    if (f.size > 512 * 1024) { setMsg({ ok: false, t: 'Fichier trop volumineux (512 Ko maximum).' }); return; }
+    setFile(f); setPreview(URL.createObjectURL(f));
+  }
   async function act(fn: () => Promise<unknown>, ok: string) {
     setMsg(null); try { await fn(); setMsg({ ok: true, t: ok }); await load(); } catch (e) { setMsg({ ok: false, t: e instanceof ApiError ? e.message : 'Erreur' }); }
   }
@@ -64,6 +73,28 @@ export default function Detail({ params }: { params: Promise<{ id: string }> }) 
         <select id="sub" className="field" value={d.subscriptionStatus} onChange={(e) => act(() => api(`/v1/admin/merchants/${id}`, { method: 'PATCH', body: { subscriptionStatus: e.target.value } }), 'Statut d’abonnement mis à jour.')}>
           {['NONE', 'TRIAL', 'ACTIVE', 'PAST_DUE', 'CANCELLED'].map((s) => <option key={s}>{s}</option>)}
         </select>
+      </section>
+
+      <section className="panel" aria-labelledby="lg">
+        <h2 id="lg" className="font-display text-xl">Logo</h2>
+        <div className="mt-3 flex flex-wrap items-center gap-4">
+          <div className="grid h-20 w-20 place-items-center overflow-hidden rounded-full border border-line bg-white" aria-label="Logo actuel">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {d.logoUrl ? <img src={d.logoUrl} alt={`Logo de ${d.name}`} className="h-full w-full object-cover" /> : <span className="text-xs text-muted">Aucun</span>}
+          </div>
+          {preview && (
+            <div className="grid h-20 w-20 place-items-center overflow-hidden rounded-full border-2 border-accent bg-white" aria-label="Aperçu du nouveau logo">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={preview} alt="Aperçu du nouveau logo" className="h-full w-full object-cover" />
+            </div>
+          )}
+        </div>
+        <label className="label mt-3" htmlFor="lf">Nouveau logo (PNG, JPEG ou WebP, 512 Ko max)</label>
+        <input id="lf" type="file" accept="image/png,image/jpeg,image/webp" className="field !py-2" onChange={(e) => pick(e.target.files?.[0] ?? null)} />
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          <button className="btn btn-primary" disabled={!file} onClick={() => act(async () => { await uploadBinary(`/v1/admin/merchants/${id}/logo`, file!); pick(null); }, 'Logo mis à jour.')}>Téléverser ce logo</button>
+          <button className="btn btn-ghost" disabled={!d.logoUrl} onClick={() => act(() => api(`/v1/admin/merchants/${id}/logo`, { method: 'DELETE' }), 'Logo supprimé.')}>Supprimer le logo</button>
+        </div>
       </section>
 
       <section className="panel" aria-labelledby="qr">

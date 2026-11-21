@@ -1,0 +1,44 @@
+# Staging DISTINCT de la production : base, secrets et boite mail de capture (Mailpit) separes. Aucun e-mail reel.
+# Usage : docker compose -p av-staging -f infra/docker-compose.staging.yml --env-file infra/staging.env up -d --build
+name: av-staging
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: av, POSTGRES_PASSWORD: "${STAGING_DB_PASSWORD:-staging_pw_change}", POSTGRES_DB: av_staging }
+    volumes: [stgdata:/var/lib/postgresql/data]
+    ports: ["127.0.0.1:5462:5432"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U av"], interval: 5s, timeout: 3s, retries: 12 }
+  mailpit:
+    image: axllent/mailpit:latest
+    ports: ["127.0.0.1:8026:8025"]   # interface web de capture des e-mails
+  migrate:
+    build: { context: .., dockerfile: apps/api/Dockerfile }
+    depends_on: { postgres: { condition: service_healthy } }
+    working_dir: /repo/apps/api
+    command: ["npx", "prisma", "migrate", "deploy"]
+    environment: &dbenv
+      DATABASE_URL: "postgresql://av:${STAGING_DB_PASSWORD:-staging_pw_change}@postgres:5432/av_staging"
+  api:
+    build: { context: .., dockerfile: apps/api/Dockerfile }
+    depends_on: { migrate: { condition: service_completed_successfully }, mailpit: { condition: service_started } }
+    environment:
+      <<: *dbenv
+      NODE_ENV: production
+      API_PORT: "4000"
+      APP_SECRET: "${STAGING_APP_SECRET:-staging-secret-staging-secret-staging-secret-00}"
+      PUBLIC_BASE_URL: "${STAGING_BASE_URL:-https://localhost:8443}"
+      ALLOWED_ORIGINS: "${STAGING_BASE_URL:-https://localhost:8443}"
+      MAIL_TRANSPORT: smtp
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      MAIL_FROM: "Art Vision Staging <staging@example.invalid>"
+      ALLOW_DEMO_SEED: "true"
+  web:
+    build: { context: .., dockerfile: apps/web/Dockerfile, args: { API_URL: "http://api:4000" } }
+    depends_on: [api]
+  proxy:
+    image: caddy:2-alpine
+    ports: ["8443:443"]
+    volumes: ["./Caddyfile.staging:/etc/caddy/Caddyfile:ro", stgcaddy:/data]
+    depends_on: [web]
+volumes: { stgdata: {}, stgcaddy: {} }

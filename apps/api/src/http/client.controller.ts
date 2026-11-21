@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Res } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { AppError, E } from '../common/errors';
 import { generateBackupCode, randomToken } from '../common/crypto';
@@ -21,6 +21,14 @@ export class ClientController {
       offerText: m.offerText, termsText: m.termsText, status: m.status, joinOpen: m.status === 'ACTIVE',
       rewardLabel: m.program?.rewardLabel, threshold: m.program?.threshold, eligibilityText: m.program?.eligibilityText,
     };
+  }
+
+  /** Logo public d'un commerce (image inerte : nosniff + CSP sandbox). */
+  @Get('public/merchants/:slug/logo')
+  async logo(@Param('slug') slug: string, @Res() res: import('express').Response) {
+    const m = await this.prisma.merchant.findUnique({ where: { slug: slug.toLowerCase() }, select: { logoData: true, logoMime: true } });
+    if (!m?.logoData || !m.logoMime) throw new NotFoundException({ code: 'LOGO_INCONNU', message: 'Pas de logo.' });
+    res.set({ 'Content-Type': m.logoMime, 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox", 'Cache-Control': 'public, max-age=86400', 'Cross-Origin-Resource-Policy': 'same-site' }).send(Buffer.from(m.logoData));
   }
 
   /** Rejoindre un commerce : cree la carte (0 tampon) ou renvoie la carte existante (jamais de doublon). */

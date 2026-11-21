@@ -1,0 +1,2411 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Art Vision Fidélité API",
+    "version": "1.0.0",
+    "description": "API REST de la plateforme de fidélité par QR code. Erreurs : `{ code, message }` (codes stables). Écritures authentifiées : en-tête `X-CSRF-Token`."
+  },
+  "servers": [
+    {
+      "url": "/api",
+      "description": "Via le proxy de l’interface (même origine)"
+    },
+    {
+      "url": "http://localhost:4000",
+      "description": "Direct (développement)"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Auth"
+    },
+    {
+      "name": "Public"
+    },
+    {
+      "name": "Client"
+    },
+    {
+      "name": "Pro"
+    },
+    {
+      "name": "Gérant"
+    },
+    {
+      "name": "Admin"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "cookieAuth": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "av_session"
+      },
+      "csrf": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-CSRF-Token"
+      }
+    }
+  },
+  "paths": {
+    "/v1/auth/otp/request": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Demande un code OTP (réponse neutre, 60 s entre deux envois)",
+        "description": "**Accès** : Public.\n\n**Erreurs** : TROP_DE_DEMANDES (429).",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "maxLength": 254,
+                    "format": "email",
+                    "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                  }
+                },
+                "required": [
+                  "email"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "202 { ok, message }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "202 { ok, message }"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DONNEES_INVALIDES"
+          },
+          "429": {
+            "description": "TROP_DE_DEMANDES"
+          }
+        },
+        "x-access": "public"
+      }
+    },
+    "/v1/auth/otp/verify": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Vérifie le code (10 min, 5 essais, usage unique) et ouvre une session (cookie HttpOnly)",
+        "description": "**Accès** : Public.\n\n**Erreurs** : CODE_INVALIDE (400), PAS_ACCES_PRO (403), PAS_ACCES_ADMIN (403).",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "maxLength": 254,
+                    "format": "email",
+                    "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                  },
+                  "code": {
+                    "type": "string",
+                    "pattern": "^\\d{6}$"
+                  },
+                  "space": {
+                    "default": "client",
+                    "type": "string",
+                    "enum": [
+                      "client",
+                      "pro",
+                      "admin"
+                    ]
+                  },
+                  "firstName": {
+                    "type": "string",
+                    "maxLength": 60
+                  }
+                },
+                "required": [
+                  "email",
+                  "code"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "{ csrfToken, kind, mfa? }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "{ csrfToken, kind, mfa? }"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DONNEES_INVALIDES"
+          },
+          "429": {
+            "description": "TROP_DE_DEMANDES"
+          }
+        },
+        "x-access": "public"
+      }
+    },
+    "/v1/auth/logout": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Ferme la session",
+        "description": "**Accès** : Session valide (tout espace).",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "204",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "204"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DONNEES_INVALIDES"
+          },
+          "401": {
+            "description": "SESSION_EXPIREE"
+          },
+          "403": {
+            "description": "ACCES_REFUSE / CSRF_INVALIDE / COMMERCE_NON_ACTIF"
+          },
+          "429": {
+            "description": "TROP_DE_DEMANDES"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrf": []
+          }
+        ],
+        "x-access": "session"
+      }
+    },
+    "/v1/me": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Identité, espace, jeton CSRF, contexte commerce dérivé du serveur",
+        "description": "**Accès** : Session valide (tout espace).",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "{ kind, csrfToken, user, role?, merchant? }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "{ kind, csrfToken, user, role?, merchant? }"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DONNEES_INVALIDES"
+          },
+          "401": {
+            "description": "SESSION_EXPIREE"
+          },
+          "403": {
+            "description": "ACCES_REFUSE / CSRF_INVALIDE / COMMERCE_NON_ACTIF"
+          },
+          "429": {
+            "description": "TROP_DE_DEMANDES"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "x-access": "session"
+      }
+    },
+    "/v1/pro/switch-merchant": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Change de commerce actif (adhésion active exigée)",
+        "description": "**Accès** : Salarié ou gérant du commerce de la session.",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "merchantId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": [
+                  "merchantId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "{ ok }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "{ ok }"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DONNEES_INVALIDES"
+          },
+          "401": {
+            "description": "SESSION_EXPIREE"
+          },
+          "403": {
+            "description": "ACCES_REFUSE / CSRF_INVALIDE / COMMERCE_NON_ACTIF"
+          },
+          "429": {
+            "description": "TROP_DE_DEMANDES"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrf": []
+          }
+        ],
+        "x-access": "pro"
+      }
+    },
+    "/v1/admin/mfa/enroll": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Génère le secret TOTP (première connexion)",
+        "description": "**Accès** : Super admin (avant MFA).",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "{ secret, otpauthUrl }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "{ secret, otpauthUrl }"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DONNEES_INVALIDES"
+          },
+          "401": {
+            "description": "SESSION_EXPIREE"
+          },
+          "403": {
+            "description": "ACCES_REFUSE / CSRF_INVALIDE / COMMERCE_NON_ACTIF"
+          },
+          "429": {
+            "description": "TROP_DE_DEMANDES"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrf": []
+          }
+        ],
+        "x-access": "admin-pre-mfa"
+      }
+    },
+    "/v1/admin/mfa/verify": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Valide le code TOTP et active la session admin",
+        "description": "**Accès** : Super admin (avant MFA).\n\n**Erreurs** : MFA_INVALIDE (400).",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "pattern": "^\\d{6}$"
+                  }
+                },
+                "required": [
+                  "code"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "{ ok }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "{ ok }"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DONNEES_INVALIDES"
+          },
+          "401": {
+            "description": "SESSION_EXPIREE"
+          },
+          "403": {
+            "description": "ACCES_REFUSE / CSRF_INVALIDE / COMMERCE_NON_ACTIF"
+          },
+          "429": {
+            "description": "TROP_DE_DEMANDES"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrf": []
+          }
+        ],
+        "x-access": "admin-pre-mfa"
+      }
+    },
+    "/v1/public/merchants/{slug}": {
+      "get": {
+        "tags": [
+          "Public"
+        ],
+        "summary": "Page publique d’un commerce (aucune donnée client)",
+        "description": "**Accès** : Public.\n\n**Erreurs** : COMMERCE_INCONNU (404).",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{ name, logoUrl, offerText, termsText, status, joinOpen, … }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "{ name, logoUrl, offerText, termsText, status, joinOpen, … }"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DONNEES_INVALIDES"
+          },
+          "429": {
+            "description": "TROP_DE_DEMANDES"
+          }
+        },
+        "x-access": "public"
+      }
+    },
+    "/v1/public/merchants/{slug}/logo": {
+      "get": {
+        "tags": [
+          "Public"
+        ],
+        "summary": "Logo du commerce (image inerte : nosniff + CSP sandbox)",
+        "description": "**Accès** : Public.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DONNEES_INVALIDES"
+          },
+          "429": {
+            "description": "TROP_DE_DEMANDES"
+          }
+        },
+        "x-access": "public"
+      }
+    },
+    "/v1/me/cards/join": {
+      "post": {
+        "tags": [
+          "Client"
+        ],
+        "summary": "Rejoint un commerce : crée la carte (0 tampon) ou renvoie l’existante",
+        "description": "**Accès** : Session client.\n\n**Erreurs** : INSCRIPTIONS_FERMEES (403).",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "slug": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                },
+                "required": [
+                  "slug"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "{ cardId, created }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "{ cardId, created }"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DONNEES_INVALIDES"
+          },
+          "401": {
+            "description": "SESSION_EXPIREE"
+          },
+          "403": {
+            "description": "ACCES_REFUSE / CSRF_INVALIDE / COMMERCE_NON_ACTIF"
+          },
+          "429": {
+            "description": "TROP_DE_DEMANDES"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrf": []
+          }
+        ],
+        "x-access": "client"
+      }
+    },
+    "/v1/me/cards": {
+      "get": {
+        "tags": [
+          "Client"
+        ],
+        "summary": "Mes cartes",
+        "description": "**Accès** : Session client.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "CardSummary[]",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "CardSummary[]"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DONNEES_INVALIDES"
+          },
+          "401": {
+            "description": "SESSION_EXPIREE"
+          },
+          "403": {
+            "description": "ACCES_REFUSE / CSRF_INVALIDE / COMMERCE_NON_ACTIF"
+          },
+          "429": {
+            "description": "TROP_DE_DEMANDES"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "x-access": "client"
+      }
+    },
+    "/v1/me/cards/{id}": {
+      "get": {
+        "tags": [
+          "Client"
+        ],
+        "summary": "Détail de ma carte (QR, code de secours, cadeaux, historique)",
+        "description": "**Accès** : Session client.\n\n**Erreurs** : CARTE_INCONNUE (404).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CardDetail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "CardDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DONNEES_INVALIDES"
+          },
+          "401": {
+            "description": "SESSION_EXPIREE"
+          },
+          "403": {
+            "description": "ACCES_REFUSE / CSRF_INVALIDE / COMMERCE_NON_ACTIF"
+          },
+          "429": {
+            "description": "TROP_DE_DEMANDES"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "x-access": "client"
+      }
+    },
+    "/v1/me/data-requests": {
+      "post": {
+        "tags": [
+          "Client"
+        ],
+        "summary": "Demande d’accès ou de fermeture de compte (tracée)",
+        "description": "**Accès** : Session client.",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "ACCESS",
+                      "CLOSURE"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "202 { ok, message }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "202 { ok, message }"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DONNEES_INVALIDES"
+          },
+          "401": {
+            "description": "SESSION_EXPIREE"
+          },
+          "403": {
+            "description": "ACCES_REFUSE / CSRF_INVALIDE / COMMERCE_NON_ACTIF"
+          },
+          "429": {
+            "description": "TROP_DE_DEMANDES"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrf": []
+          }
+        ],
+        "x-access": "client"
+      }
+    },
+    "/v1/pro/cards/resolve": {
+      "post": {
+        "tags": [
+          "Pro"
+        ],
+        "summary": "Résout un QR personnel ou un code de secours dans le commerce de la session (aucune écriture)",
+        "description": "**Accès** : Salarié ou gérant du commerce de la session.\n\n**Erreurs** : CARTE_INCONNUE (404), AUTRE_COMMERCE (409), TROP_DE_DEMANDES (429).",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "qr": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 300
+                  },
+                  "code": {
+                    "type": "string",
+                    "minLength": 4,
+                    "maxLength": 32
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ProCardView",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "ProCardView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DONNEES_INVALIDES"
+          },
+          "401": {
+            "description": "SESSION_EXPIREE"
+          },
+          "403": {
+            "description": "ACCES_REFUSE / CSRF_INVALIDE / COMMERCE_NON_ACTIF"
+          },
+          "429": {
+            "description": "TROP_DE_DEMANDES"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrf": []
+          }
+        ],
+        "x-access": "pro"
+      }
+    },
+    "/v1/pro/cards/{id}": {
+      "get": {
+        "tags": [
+          "Pro"
+        ],
+        "summary": "Vue limitée d’une carte du commerce",
+        "description": "**Accès** : Salarié ou gérant du commerce de la session.\n\n**Erreurs** : CARTE_INCONNUE (404).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ProCardView",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "ProCardView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DONNEES_INVALIDES"
+          },
+          "401": {
+            "description": "SESSION_EXPIREE"
+          },
+          "403": {
+            "description": "ACCES_REFUSE / CSRF_INVALIDE / COMMERCE_NON_ACTIF"
+          },
+          "429": {
+            "description": "TROP_DE_DEMANDES"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "x-access": "pro"
+      }
+    },
+    "/v1/pro/cards/{id}/purchases": {
+      "post": {
+        "tags": [
+          "Pro"
+        ],
+        "summary": "Ajoute un achat (transaction + verrou carte + idempotence)",
+        "description": "**Accès** : Salarié ou gérant du commerce de la session.\n\n**Erreurs** : CLE_IDEMPOTENCE_CONFLIT (409), COMMERCE_NON_ACTIF (403), CARTE_INCONNUE (404).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Une clé par intention (8–128 car.) ; réutilisée pour tout renvoi.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OpResult",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "OpResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DONNEES_INVALIDES"
+          },
+          "401": {
+            "description": "SESSION_EXPIREE"
+          },
+          "403": {
+            "description": "ACCES_REFUSE / CSRF_INVALIDE / COMMERCE_NON_ACTIF"
+          },
+          "429": {
+            "description": "TROP_DE_DEMANDES"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrf": []
+          }
+        ],
+        "x-access": "pro"
+      }
+    },
+    "/v1/pro/rewards/{id}/redeem": {
+      "post": {
+        "tags": [
+          "Pro"
+        ],
+        "summary": "Utilise un cadeau (usage unique)",
+        "description": "**Accès** : Salarié ou gérant du commerce de la session.\n\n**Erreurs** : CADEAU_DEJA_UTILISE (409), CADEAU_INCONNU (404), COMMERCE_NON_ACTIF (403).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Une clé par intention (8–128 car.) ; réutilisée pour tout renvoi.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OpResult",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "OpResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DONNEES_INVALIDES"
+          },
+          "401": {
+            "description": "SESSION_EXPIREE"
+          },
+          "403": {
+            "description": "ACCES_REFUSE / CSRF_INVALIDE / COMMERCE_NON_ACTIF"
+          },
+          "429": {
+            "description": "TROP_DE_DEMANDES"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrf": []
+          }
+        ],
+        "x-access": "pro"
+      }
+    },
+    "/v1/pro/actions/{key}": {
+      "get": {
+        "tags": [
+          "Pro"
+        ],
+        "summary": "Statut confirmé d’une clé d’idempotence (à consulter avant tout renvoi après un doute)",
+        "description": "**Accès** : Salarié ou gérant du commerce de la session.",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{ status: CONFIRMED | UNKNOWN, result? }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "{ status: CONFIRMED | UNKNOWN, result? }"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DONNEES_INVALIDES"
+          },
+          "401": {
+            "description": "SESSION_EXPIREE"
+          },
+          "403": {
+            "description": "ACCES_REFUSE / CSRF_INVALIDE / COMMERCE_NON_ACTIF"
+          },
+          "429": {
+            "description": "TROP_DE_DEMANDES"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "x-access": "pro"
+      }
+    },
+    "/v1/pro/history": {
+      "get": {
+        "tags": [
+          "Pro"
+        ],
+        "summary": "Historique récent du commerce",
+        "description": "**Accès** : Salarié ou gérant du commerce de la session.",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operation[]",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Operation[]"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DONNEES_INVALIDES"
+          },
+          "401": {
+            "description": "SESSION_EXPIREE"
+          },
+          "403": {
+            "description": "ACCES_REFUSE / CSRF_INVALIDE / COMMERCE_NON_ACTIF"
+          },
+          "429": {
+            "description": "TROP_DE_DEMANDES"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "x-access": "pro"
+      }
+    },
+    "/v1/manager/team": {
+      "get": {
+        "tags": [
+          "Gérant"
+        ],
+        "summary": "Membres et invitations en attente",
+        "description": "**Accès** : Gérant du commerce de la session.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "{ members, invitations }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "{ members, invitations }"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DONNEES_INVALIDES"
+          },
+          "401": {
+            "description": "SESSION_EXPIREE"
+          },
+          "403": {
+            "description": "ACCES_REFUSE / CSRF_INVALIDE / COMMERCE_NON_ACTIF"
+          },
+          "429": {
+            "description": "TROP_DE_DEMANDES"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "x-access": "manager"
+      }
+    },
+    "/v1/manager/invitations": {
+      "post": {
+        "tags": [
+          "Gérant"
+        ],
+        "summary": "Invite une personne (rôle actif seulement après sa connexion)",
+        "description": "**Accès** : Gérant du commerce de la session.",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "maxLength": 254,
+                    "format": "email",
+                    "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                  },
+                  "role": {
+                    "default": "STAFF",
+                    "type": "string",
+                    "enum": [
+                      "STAFF",
+                      "MANAGER"
+                    ]
+                  }
+                },
+                "required": [
+                  "email"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "201 { id }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "201 { id }"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DONNEES_INVALIDES"
+          },
+          "401": {
+            "description": "SESSION_EXPIREE"
+          },
+          "403": {
+            "description": "ACCES_REFUSE / CSRF_INVALIDE / COMMERCE_NON_ACTIF"
+          },
+          "429": {
+            "description": "TROP_DE_DEMANDES"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrf": []
+          }
+        ],
+        "x-access": "manager"
+      }
+    },
+    "/v1/manager/invitations/{id}": {
+      "delete": {
+        "tags": [
+          "Gérant"
+        ],
+        "summary": "Révoque une invitation",
+        "description": "**Accès** : Gérant du commerce de la session.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "204",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "204"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DONNEES_INVALIDES"
+          },
+          "401": {
+            "description": "SESSION_EXPIREE"
+          },
+          "403": {
+            "description": "ACCES_REFUSE / CSRF_INVALIDE / COMMERCE_NON_ACTIF"
+          },
+          "429": {
+            "description": "TROP_DE_DEMANDES"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrf": []
+          }
+        ],
+        "x-access": "manager"
+      }
+    },
+    "/v1/manager/members/{id}": {
+      "delete": {
+        "tags": [
+          "Gérant"
+        ],
+        "summary": "Révoque un accès (effet immédiat) et ferme ses sessions",
+        "description": "**Accès** : Gérant du commerce de la session.\n\n**Erreurs** : ACCES_REFUSE (403) : auto-révocation.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "204",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "204"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DONNEES_INVALIDES"
+          },
+          "401": {
+            "description": "SESSION_EXPIREE"
+          },
+          "403": {
+            "description": "ACCES_REFUSE / CSRF_INVALIDE / COMMERCE_NON_ACTIF"
+          },
+          "429": {
+            "description": "TROP_DE_DEMANDES"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrf": []
+          }
+        ],
+        "x-access": "manager"
+      }
+    },
+    "/v1/manager/members/{id}/sessions/revoke": {
+      "post": {
+        "tags": [
+          "Gérant"
+        ],
+        "summary": "Ferme les sessions perdues d’un salarié (sans retirer son rôle)",
+        "description": "**Accès** : Gérant du commerce de la session.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{ revoked }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "{ revoked }"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DONNEES_INVALIDES"
+          },
+          "401": {
+            "description": "SESSION_EXPIREE"
+          },
+          "403": {
+            "description": "ACCES_REFUSE / CSRF_INVALIDE / COMMERCE_NON_ACTIF"
+          },
+          "429": {
+            "description": "TROP_DE_DEMANDES"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrf": []
+          }
+        ],
+        "x-access": "manager"
+      }
+    },
+    "/v1/manager/stats": {
+      "get": {
+        "tags": [
+          "Gérant"
+        ],
+        "summary": "KPI distincts sur une période (jours dans le fuseau du commerce)",
+        "description": "**Accès** : Gérant du commerce de la session.",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{ signups, purchasesValidated, purchasesReversed, rewardsEarned, rewardsRedeemed }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "{ signups, purchasesValidated, purchasesReversed, rewardsEarned, rewardsRedeemed }"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DONNEES_INVALIDES"
+          },
+          "401": {
+            "description": "SESSION_EXPIREE"
+          },
+          "403": {
+            "description": "ACCES_REFUSE / CSRF_INVALIDE / COMMERCE_NON_ACTIF"
+          },
+          "429": {
+            "description": "TROP_DE_DEMANDES"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "x-access": "manager"
+      }
+    },
+    "/v1/manager/operations": {
+      "get": {
+        "tags": [
+          "Gérant"
+        ],
+        "summary": "Historique daté avec auteur",
+        "description": "**Accès** : Gérant du commerce de la session.",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operation[]",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Operation[]"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DONNEES_INVALIDES"
+          },
+          "401": {
+            "description": "SESSION_EXPIREE"
+          },
+          "403": {
+            "description": "ACCES_REFUSE / CSRF_INVALIDE / COMMERCE_NON_ACTIF"
+          },
+          "429": {
+            "description": "TROP_DE_DEMANDES"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "x-access": "manager"
+      }
+    },
+    "/v1/manager/operations/{id}/reverse": {
+      "post": {
+        "tags": [
+          "Gérant"
+        ],
+        "summary": "Annule le dernier achat d’une carte (motif obligatoire, écriture de compensation)",
+        "description": "**Accès** : Gérant du commerce de la session.\n\n**Erreurs** : CORRECTION_NON_DERNIERE (409), CORRECTION_CADEAU_UTILISE (409), DEJA_ANNULE (409).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Une clé par intention (8–128 car.) ; réutilisée pour tout renvoi.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 300
+                  }
+                },
+                "required": [
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OpResult",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "OpResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DONNEES_INVALIDES"
+          },
+          "401": {
+            "description": "SESSION_EXPIREE"
+          },
+          "403": {
+            "description": "ACCES_REFUSE / CSRF_INVALIDE / COMMERCE_NON_ACTIF"
+          },
+          "429": {
+            "description": "TROP_DE_DEMANDES"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrf": []
+          }
+        ],
+        "x-access": "manager"
+      }
+    },
+    "/v1/manager/export.csv": {
+      "get": {
+        "tags": [
+          "Gérant"
+        ],
+        "summary": "Export CSV des opérations du commerce (anti-injection de formules, tracé)",
+        "description": "**Accès** : Gérant du commerce de la session.",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DONNEES_INVALIDES"
+          },
+          "401": {
+            "description": "SESSION_EXPIREE"
+          },
+          "403": {
+            "description": "ACCES_REFUSE / CSRF_INVALIDE / COMMERCE_NON_ACTIF"
+          },
+          "429": {
+            "description": "TROP_DE_DEMANDES"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "x-access": "manager"
+      }
+    },
+    "/v1/admin/merchants": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Liste des commerces",
+        "description": "**Accès** : Super admin avec MFA vérifié.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "MerchantRow[]",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "MerchantRow[]"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DONNEES_INVALIDES"
+          },
+          "401": {
+            "description": "SESSION_EXPIREE"
+          },
+          "403": {
+            "description": "ACCES_REFUSE / CSRF_INVALIDE / COMMERCE_NON_ACTIF"
+          },
+          "429": {
+            "description": "TROP_DE_DEMANDES"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "x-access": "admin"
+      },
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Crée un commerce (en préparation) et invite son gérant",
+        "description": "**Accès** : Super admin avec MFA vérifié.\n\n**Erreurs** : SLUG_PRIS (409).",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "slug": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 80
+                  },
+                  "primaryColor": {
+                    "type": "string",
+                    "pattern": "^#[0-9A-Fa-f]{6}$"
+                  },
+                  "accentColor": {
+                    "type": "string",
+                    "pattern": "^#[0-9A-Fa-f]{6}$"
+                  },
+                  "timezone": {
+                    "default": "Europe/Paris",
+                    "type": "string"
+                  },
+                  "offerText": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 300
+                  },
+                  "termsText": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 4000
+                  },
+                  "rewardLabel": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 80
+                  },
+                  "eligibilityText": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 300
+                  },
+                  "threshold": {
+                    "default": 10,
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50
+                  },
+                  "managerEmail": {
+                    "type": "string",
+                    "maxLength": 254,
+                    "format": "email",
+                    "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                  }
+                },
+                "required": [
+                  "slug",
+                  "name",
+                  "offerText",
+                  "termsText",
+                  "rewardLabel",
+                  "eligibilityText"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "201 { id, slug }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "201 { id, slug }"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DONNEES_INVALIDES"
+          },
+          "401": {
+            "description": "SESSION_EXPIREE"
+          },
+          "403": {
+            "description": "ACCES_REFUSE / CSRF_INVALIDE / COMMERCE_NON_ACTIF"
+          },
+          "429": {
+            "description": "TROP_DE_DEMANDES"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrf": []
+          }
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/v1/admin/merchants/{id}": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Détail (programme, membres, invitations, URL publique)",
+        "description": "**Accès** : Super admin avec MFA vérifié.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "MerchantDetail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "MerchantDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DONNEES_INVALIDES"
+          },
+          "401": {
+            "description": "SESSION_EXPIREE"
+          },
+          "403": {
+            "description": "ACCES_REFUSE / CSRF_INVALIDE / COMMERCE_NON_ACTIF"
+          },
+          "429": {
+            "description": "TROP_DE_DEMANDES"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "x-access": "admin"
+      },
+      "patch": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Branding, textes, seuil (avant activation), abonnement manuel",
+        "description": "**Accès** : Super admin avec MFA vérifié.\n\n**Erreurs** : REGLES_VERROUILLEES (409).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "slug": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 80
+                  },
+                  "primaryColor": {
+                    "type": "string",
+                    "pattern": "^#[0-9A-Fa-f]{6}$"
+                  },
+                  "accentColor": {
+                    "type": "string",
+                    "pattern": "^#[0-9A-Fa-f]{6}$"
+                  },
+                  "timezone": {
+                    "default": "Europe/Paris",
+                    "type": "string"
+                  },
+                  "offerText": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 300
+                  },
+                  "termsText": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 4000
+                  },
+                  "rewardLabel": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 80
+                  },
+                  "eligibilityText": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 300
+                  },
+                  "threshold": {
+                    "default": 10,
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50
+                  },
+                  "managerEmail": {
+                    "type": "string",
+                    "maxLength": 254,
+                    "format": "email",
+                    "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                  },
+                  "logoUrl": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uri"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "subscriptionStatus": {
+                    "type": "string",
+                    "enum": [
+                      "NONE",
+                      "TRIAL",
+                      "ACTIVE",
+                      "PAST_DUE",
+                      "CANCELLED"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "{ ok }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "{ ok }"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DONNEES_INVALIDES"
+          },
+          "401": {
+            "description": "SESSION_EXPIREE"
+          },
+          "403": {
+            "description": "ACCES_REFUSE / CSRF_INVALIDE / COMMERCE_NON_ACTIF"
+          },
+          "429": {
+            "description": "TROP_DE_DEMANDES"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrf": []
+          }
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/v1/admin/merchants/{id}/status": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Change l’état de service (PREPARATION → ACTIVE ⇄ SUSPENDED → CLOSED définitif)",
+        "description": "**Accès** : Super admin avec MFA vérifié.\n\n**Erreurs** : TRANSITION_INTERDITE (409).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "PREPARATION",
+                      "ACTIVE",
+                      "SUSPENDED",
+                      "CLOSED"
+                    ]
+                  }
+                },
+                "required": [
+                  "status"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "{ status }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "{ status }"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DONNEES_INVALIDES"
+          },
+          "401": {
+            "description": "SESSION_EXPIREE"
+          },
+          "403": {
+            "description": "ACCES_REFUSE / CSRF_INVALIDE / COMMERCE_NON_ACTIF"
+          },
+          "429": {
+            "description": "TROP_DE_DEMANDES"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrf": []
+          }
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/v1/admin/merchants/{id}/invitations": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Invite un gérant ou un salarié",
+        "description": "**Accès** : Super admin avec MFA vérifié.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "maxLength": 254,
+                    "format": "email",
+                    "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                  },
+                  "role": {
+                    "default": "MANAGER",
+                    "type": "string",
+                    "enum": [
+                      "STAFF",
+                      "MANAGER"
+                    ]
+                  }
+                },
+                "required": [
+                  "email"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "201 { id }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "201 { id }"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DONNEES_INVALIDES"
+          },
+          "401": {
+            "description": "SESSION_EXPIREE"
+          },
+          "403": {
+            "description": "ACCES_REFUSE / CSRF_INVALIDE / COMMERCE_NON_ACTIF"
+          },
+          "429": {
+            "description": "TROP_DE_DEMANDES"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrf": []
+          }
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/v1/admin/merchants/{id}/logo": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Téléverse le logo (corps binaire PNG/JPEG/WebP ≤ 512 Ko ; SVG refusé)",
+        "description": "**Accès** : Super admin avec MFA vérifié.\n\n**Erreurs** : LOGO_FORMAT (415), LOGO_TROP_GROS (413).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DONNEES_INVALIDES"
+          },
+          "401": {
+            "description": "SESSION_EXPIREE"
+          },
+          "403": {
+            "description": "ACCES_REFUSE / CSRF_INVALIDE / COMMERCE_NON_ACTIF"
+          },
+          "429": {
+            "description": "TROP_DE_DEMANDES"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrf": []
+          }
+        ],
+        "x-access": "admin"
+      },
+      "delete": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Supprime le logo",
+        "description": "**Accès** : Super admin avec MFA vérifié.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "204",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "204"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DONNEES_INVALIDES"
+          },
+          "401": {
+            "description": "SESSION_EXPIREE"
+          },
+          "403": {
+            "description": "ACCES_REFUSE / CSRF_INVALIDE / COMMERCE_NON_ACTIF"
+          },
+          "429": {
+            "description": "TROP_DE_DEMANDES"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrf": []
+          }
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/v1/admin/merchants/{id}/qr.png": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "QR public d’inscription (PNG)",
+        "description": "**Accès** : Super admin avec MFA vérifié.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DONNEES_INVALIDES"
+          },
+          "401": {
+            "description": "SESSION_EXPIREE"
+          },
+          "403": {
+            "description": "ACCES_REFUSE / CSRF_INVALIDE / COMMERCE_NON_ACTIF"
+          },
+          "429": {
+            "description": "TROP_DE_DEMANDES"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/v1/admin/merchants/{id}/qr.svg": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "QR public d’inscription (SVG)",
+        "description": "**Accès** : Super admin avec MFA vérifié.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "image/svg+xml": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DONNEES_INVALIDES"
+          },
+          "401": {
+            "description": "SESSION_EXPIREE"
+          },
+          "403": {
+            "description": "ACCES_REFUSE / CSRF_INVALIDE / COMMERCE_NON_ACTIF"
+          },
+          "429": {
+            "description": "TROP_DE_DEMANDES"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/v1/admin/merchants/{id}/poster.svg": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Affiche A5 personnalisable (?title=&subtitle=)",
+        "description": "**Accès** : Super admin avec MFA vérifié.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "title",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "subtitle",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "image/svg+xml": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DONNEES_INVALIDES"
+          },
+          "401": {
+            "description": "SESSION_EXPIREE"
+          },
+          "403": {
+            "description": "ACCES_REFUSE / CSRF_INVALIDE / COMMERCE_NON_ACTIF"
+          },
+          "429": {
+            "description": "TROP_DE_DEMANDES"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/v1/admin/audit": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Journal d’audit",
+        "description": "**Accès** : Super admin avec MFA vérifié.",
+        "parameters": [
+          {
+            "name": "merchantId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "AuditEntry[]",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "AuditEntry[]"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DONNEES_INVALIDES"
+          },
+          "401": {
+            "description": "SESSION_EXPIREE"
+          },
+          "403": {
+            "description": "ACCES_REFUSE / CSRF_INVALIDE / COMMERCE_NON_ACTIF"
+          },
+          "429": {
+            "description": "TROP_DE_DEMANDES"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "x-access": "admin"
+      }
+    }
+  }
+}

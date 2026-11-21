@@ -16,6 +16,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (nodeEnv === 'production' && appSecret.length < 32) {
     throw new Error('APP_SECRET (>= 32 caracteres) est obligatoire en production');
   }
+  if (nodeEnv === 'production' && (env.MAIL_TRANSPORT ?? 'dev') !== 'smtp' && env.ALLOW_DEV_MAIL !== 'true') {
+    throw new Error('MAIL_TRANSPORT=smtp est obligatoire en production (les OTP ne doivent pas etre captures)');
+  }
   const publicBaseUrl = (env.PUBLIC_BASE_URL ?? 'http://localhost:3000').replace(/\/$/, '');
   return {
     nodeEnv,

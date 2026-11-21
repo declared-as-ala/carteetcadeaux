@@ -8,6 +8,16 @@ export class ApiError extends Error {
 }
 
 let csrf: string | null = null;
+export async function uploadBinary(path: string, file: File): Promise<{ logoUrl: string }> {
+  if (!csrf) await refreshMe().catch(() => undefined);
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': file.type, ...(csrf ? { 'X-CSRF-Token': csrf } : {}) }, body: file });
+  } catch { throw new ApiError(0, 'RESEAU', 'Connexion perdue.'); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(res.status, data.code ?? 'ERREUR', data.message ?? 'Erreur', data);
+  return data;
+}
 export const setCsrf = (t: string | null) => { csrf = t; };
 
 interface Opts { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: unknown; idem?: string; timeoutMs?: number }

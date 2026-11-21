@@ -2,7 +2,7 @@
 import { PrismaClient } from '@prisma/client';
 
 async function main() {
-  if (process.env.NODE_ENV === 'production') throw new Error('Seed interdit en production');
+  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_DEMO_SEED !== 'true') throw new Error('Seed interdit en production (staging : ALLOW_DEMO_SEED=true)');
   const prisma = new PrismaClient();
   const mk = async (slug: string, name: string, primary: string, accent: string, offer: string, reward: string, managerEmail: string, staffEmail: string) => {
     const m = await prisma.merchant.upsert({

@@ -1,8 +1,10 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, INestApplication, Logger, Module } from '@nestjs/common';
 import { APP_GUARD, NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { SwaggerModule } from '@nestjs/swagger';
+import { buildOpenApi } from './openapi';
 import cookieParser from 'cookie-parser';
+import { raw } from 'express';
 import helmet from 'helmet';
 import { AppConfig, loadConfig } from './config';
 import { AuditService } from './common/audit.service';
@@ -53,6 +55,8 @@ export async function createApp(cfg: AppConfig = loadConfig()): Promise<NestExpr
   app.disable('x-powered-by');
   app.use(helmet({ contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } } }));
   app.use(cookieParser());
+  // Upload de logo : corps binaire brut, types limites, 512 Ko.
+  app.use('/v1/admin/merchants', raw({ type: ['image/png', 'image/jpeg', 'image/webp'], limit: '512kb' }));
   // CORS restrictif : l'interface passe par le meme domaine ; seules les origines listees sont acceptees.
   app.enableCors({ origin: cfg.allowedOrigins, credentials: true, methods: ['GET', 'POST', 'PATCH', 'DELETE'], allowedHeaders: ['Content-Type', 'X-CSRF-Token', 'Idempotency-Key'] });
   // Defense CSRF complementaire : une ecriture avec en-tete Origin etranger est refusee.
@@ -65,8 +69,8 @@ export async function createApp(cfg: AppConfig = loadConfig()): Promise<NestExpr
   });
   app.useGlobalFilters(new AllExceptions());
   if (cfg.nodeEnv !== 'production') {
-    const doc = SwaggerModule.createDocument(app, new DocumentBuilder().setTitle('Art Vision Fidélité API').setVersion('1.0').addCookieAuth('av_session').build());
-    SwaggerModule.setup('docs', app, doc);
+    // Specification maintenue dans src/openapi.ts (couverture verifiee par test/openapi.test.ts).
+    SwaggerModule.setup('docs', app, buildOpenApi() as never);
   }
   return app;
 }

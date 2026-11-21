@@ -358,3 +358,35 @@ describe('Art Vision super admin (P5)', () => {
     expect((await prisma.auditLog.count({ where: { action: 'qr.downloaded' } }))).toBe(2);
   });
 });
+
+describe('Upload de logo sécurisé', () => {
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+  beforeEach(async () => { await resetDb(); await prisma.user.create({ data: { email: 'root@av.test', normalizedEmail: 'root@av.test', emailVerifiedAt: new Date(), isPlatformAdmin: true } }); });
+
+  it('PNG valide accepté, servi avec en-têtes inertes ; SVG, faux type, trop gros, non-admin refusés', async () => {
+    const m = await mkMerchant('logo-shop');
+    const admin = await loginAdmin('root@av.test');
+    const up = (buf: Buffer, ct: string, c = admin) => api(c, 'post', `/v1/admin/merchants/${m.id}/logo`).set('Content-Type', ct).send(buf);
+    const ok = await up(PNG, 'image/png').expect(200);
+    expect(ok.body.logoUrl).toContain('/api/v1/public/merchants/logo-shop/logo?v=1');
+    const pub = await http().get('/v1/public/merchants/logo-shop/logo').buffer(true).parse(bin).expect(200);
+    expect(pub.headers['content-type']).toBe('image/png');
+    expect(pub.headers['x-content-type-options']).toBe('nosniff');
+    expect(pub.headers['content-security-policy']).toContain('sandbox');
+    expect((pub.body as Buffer).equals(PNG)).toBe(true);
+    expect((await http().get('/v1/public/merchants/logo-shop')).body.logoUrl).toContain('logo?v=1');
+
+    const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
+    expect((await up(svg, 'image/svg+xml')).status).toBe(415);
+    expect((await up(svg, 'image/png')).status).toBe(415);               // faux type : signature invalide
+    expect((await up(Buffer.concat([PNG.subarray(0, 8), Buffer.alloc(600 * 1024)]), 'image/png')).status).toBe(413);
+    expect((await up(Buffer.from('GIF89a....'), 'image/jpeg')).status).toBe(415);
+    const staff = await mkMember(m.id, 'st@x.test', 'MANAGER'); void staff;
+    const pro = await login('st@x.test', 'pro');
+    expect((await up(PNG, 'image/png', pro)).status).toBe(403);
+    expect(await prisma.auditLog.count({ where: { action: 'merchant.logo_uploaded' } })).toBe(1);
+
+    await api(admin, 'delete', `/v1/admin/merchants/${m.id}/logo`).expect(204);
+    expect((await http().get('/v1/public/merchants/logo-shop/logo')).status).toBe(404);
+  });
+});
