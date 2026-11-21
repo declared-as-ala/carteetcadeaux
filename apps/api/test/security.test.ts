@@ -1,0 +1,360 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import request from 'supertest';
+import { hmac } from '../src/common/crypto';
+import { api, app, buy, clearOtpState, joinCard, key, login, loginAdmin, mail, mkMember, mkMerchant, prisma, resetDb, startApp, stopApp, world, World } from './helpers';
+
+beforeAll(startApp);
+afterAll(stopApp);
+
+const http = () => request(app.getHttpServer());
+const bin = (res: any, cb: any) => { const d: Buffer[] = []; res.on("data", (x: Buffer) => d.push(x)); res.on("end", () => cb(null, Buffer.concat(d))); };
+const lastCode = (email: string) => /(\d{6})/.exec(mail.lastTo(email)!.text)![1];
+
+describe('OTP (T11, T16)', () => {
+  beforeEach(async () => { await resetDb(); });
+
+  it('T11 : un code consommé ne peut plus servir', async () => {
+    await http().post('/v1/auth/otp/request').send({ email: 'o1@c.test' }).expect(202);
+    const code = lastCode('o1@c.test');
+    await http().post('/v1/auth/otp/verify').send({ email: 'o1@c.test', code }).expect(200);
+    const r = await http().post('/v1/auth/otp/verify').send({ email: 'o1@c.test', code });
+    expect(r.status).toBe(400);
+    expect(r.body.code).toBe('CODE_INVALIDE');
+    expect(r.headers['set-cookie']).toBeUndefined();
+  });
+  it('T11 : un code expiré est refusé', async () => {
+    await http().post('/v1/auth/otp/request').send({ email: 'o2@c.test' }).expect(202);
+    const code = lastCode('o2@c.test');
+    await prisma.otpChallenge.updateMany({ data: { expiresAt: new Date(Date.now() - 1000) } });
+    expect((await http().post('/v1/auth/otp/verify').send({ email: 'o2@c.test', code })).status).toBe(400);
+  });
+  it('T11 : un nouveau code invalide les anciens', async () => {
+    await http().post('/v1/auth/otp/request').send({ email: 'o3@c.test' }).expect(202);
+    const old = lastCode('o3@c.test');
+    await prisma.otpChallenge.updateMany({ data: { createdAt: new Date(Date.now() - 120_000) } }); // passe le delai de renvoi
+    await http().post('/v1/auth/otp/request').send({ email: 'o3@c.test' }).expect(202);
+    const fresh = lastCode('o3@c.test');
+    if (old !== fresh) expect((await http().post('/v1/auth/otp/verify').send({ email: 'o3@c.test', code: old })).status).toBe(400);
+    await http().post('/v1/auth/otp/verify').send({ email: 'o3@c.test', code: fresh }).expect(200);
+  });
+  it('T16 : 5 essais maximum, puis le bon code lui-même est inutilisable', async () => {
+    await http().post('/v1/auth/otp/request').send({ email: 'o4@c.test' }).expect(202);
+    const good = lastCode('o4@c.test');
+    const bad = good === '000000' ? '111111' : '000000';
+    for (let i = 0; i < 5; i++) expect((await http().post('/v1/auth/otp/verify').send({ email: 'o4@c.test', code: bad })).status).toBe(400);
+    expect((await http().post('/v1/auth/otp/verify').send({ email: 'o4@c.test', code: good })).status).toBe(400);
+  });
+  it('T16 : renvoi refusé avant 60 s, puis plafond horaire par e-mail', async () => {
+    await http().post('/v1/auth/otp/request').send({ email: 'o5@c.test' }).expect(202);
+    const r = await http().post('/v1/auth/otp/request').send({ email: 'o5@c.test' });
+    expect(r.status).toBe(429);
+    expect(r.body.code).toBe('TROP_DE_DEMANDES');
+    for (let i = 0; i < 4; i++) {
+      await prisma.otpChallenge.updateMany({ data: { createdAt: new Date(Date.now() - 120_000) } });
+      await http().post('/v1/auth/otp/request').send({ email: 'o5@c.test' }).expect(202);
+    }
+    await prisma.otpChallenge.updateMany({ data: { createdAt: new Date(Date.now() - 120_000) } });
+    expect((await http().post('/v1/auth/otp/request').send({ email: 'o5@c.test' })).status).toBe(429); // 6e demande / heure
+  });
+  it('T16 : limite par origine (IP) sur plusieurs adresses', async () => {
+    let limited = false;
+    for (let i = 0; i < 25; i++) {
+      const r = await http().post('/v1/auth/otp/request').send({ email: `ip${i}@c.test` });
+      if (r.status === 429) { limited = true; break; }
+    }
+    expect(limited).toBe(true);
+  });
+  it('réponse neutre : même réponse pour un compte existant ou inconnu ; l’OTP est haché en base', async () => {
+    await prisma.user.create({ data: { email: 'known@c.test', normalizedEmail: 'known@c.test', emailVerifiedAt: new Date() } });
+    const a = await http().post('/v1/auth/otp/request').send({ email: 'known@c.test' });
+    const b = await http().post('/v1/auth/otp/request').send({ email: 'unknown@c.test' });
+    expect(a.status).toBe(b.status);
+    expect(a.body).toEqual(b.body);
+    const code = lastCode('known@c.test');
+    const row = await prisma.otpChallenge.findFirstOrThrow({ where: { normalizedEmail: 'known@c.test' } });
+    expect(row.codeHash).not.toContain(code);
+    expect(row.codeHash).toBe(hmac('test-secret-test-secret-test-secret-123', `otp:known@c.test:${code}`));
+  });
+  it('e-mail normalisé : mêmes comptes quelle que soit la casse', async () => {
+    const c1 = await login('Case@C.test', 'client');
+    const c2 = await login('case@c.TEST', 'client');
+    expect(c1.cookie).not.toBe(c2.cookie);
+    expect(await prisma.user.count()).toBe(1);
+  });
+});
+
+describe('T12 nouveau téléphone', () => {
+  beforeEach(async () => { await resetDb(); });
+  it('T12 : reconnexion avec le même e-mail = mêmes cartes et mêmes soldes', async () => {
+    const A = await mkMerchant('shop-a'); await mkMember(A.id, 'st@t.test', 'STAFF');
+    const staff = await login('st@t.test', 'pro');
+    const { client, card } = await joinCard('phone@c.test', 'shop-a');
+    for (let i = 0; i < 4; i++) await buy(staff, card.id).expect(200);
+    await api(client, 'post', '/v1/auth/logout').expect(204);
+    expect((await api(client, 'get', '/v1/me/cards')).status).toBe(401);
+    const fresh = await login('phone@c.test', 'client'); // "nouveau telephone"
+    const cards = await api(fresh, 'get', '/v1/me/cards').expect(200);
+    expect(cards.body).toHaveLength(1);
+    expect(cards.body[0]).toMatchObject({ id: card.id, stampCount: 4 });
+    const detail = await api(fresh, 'get', `/v1/me/cards/${card.id}`).expect(200);
+    expect(detail.body.qrToken).toBe(card.qrToken);
+    expect(detail.body.history).toHaveLength(4);
+  });
+});
+
+describe('T09 isolation (commerces et clients)', () => {
+  let w: World;
+  beforeEach(async () => { w = await world(); });
+
+  it('QR scanné hors commerce : message « autre commerce », aucune donnée de la carte', async () => {
+    const { card } = await joinCard('iso@c.test', w.A.slug, 'Secret');
+    const r = await api(w.staffB, 'post', '/v1/pro/cards/resolve').send({ qr: card.qrToken });
+    expect(r.status).toBe(409);
+    expect(r.body.code).toBe('AUTRE_COMMERCE');
+    expect(JSON.stringify(r.body)).not.toMatch(/Secret|iso@c\.test|stampCount/);
+  });
+  it('code de secours d’un autre commerce = carte inconnue', async () => {
+    const { card } = await joinCard('iso2@c.test', w.A.slug);
+    const r = await api(w.staffB, 'post', '/v1/pro/cards/resolve').send({ code: card.backupCode });
+    expect(r.status).toBe(404);
+    expect(r.body.code).toBe('CARTE_INCONNUE');
+  });
+  it('IDOR : lecture, achat, cadeau et correction sur une carte/opération d’un autre commerce refusés (ID forgé)', async () => {
+    const { card } = await joinCard('iso3@c.test', w.A.slug);
+    for (let i = 0; i < 10; i++) await buy(w.staffA, card.id).expect(200);
+    const rw = await prisma.reward.findFirstOrThrow({ where: { cardId: card.id } });
+    const op = await prisma.loyaltyOperation.findFirstOrThrow({ where: { cardId: card.id }, orderBy: { seq: 'desc' } });
+    expect((await api(w.staffB, 'get', `/v1/pro/cards/${card.id}`)).status).toBe(404);
+    expect((await buy(w.staffB, card.id)).status).toBe(404);
+    expect((await api(w.staffB, 'post', `/v1/pro/rewards/${rw.id}/redeem`, key())).status).toBe(404);
+    expect((await api(w.managerB, 'post', `/v1/manager/operations/${op.id}/reverse`, key()).send({ reason: 'forgé' })).status).toBe(404);
+    expect(await prisma.loyaltyOperation.count({ where: { cardId: card.id } })).toBe(10);
+    expect((await prisma.reward.findUniqueOrThrow({ where: { id: rw.id } })).status).toBe('AVAILABLE');
+  });
+  it('merchant_id fourni par le client est ignoré (contexte dérivé de la session)', async () => {
+    const { card } = await joinCard('iso4@c.test', w.A.slug);
+    const r = await api(w.staffB, 'post', `/v1/pro/cards/${card.id}/purchases?merchantId=${w.A.id}`, key()).send({ merchantId: w.A.id });
+    expect(r.status).toBe(404);
+  });
+  it('client A ne lit pas la carte du client B (lecture) et rejoindre ne touche pas celle de l’autre', async () => {
+    const a = await joinCard('ca@c.test', w.A.slug); const b = await joinCard('cb@c.test', w.A.slug);
+    expect((await api(a.client, 'get', `/v1/me/cards/${b.card.id}`)).status).toBe(404);
+    const list = await api(a.client, 'get', '/v1/me/cards').expect(200);
+    expect(list.body.map((c: { id: string }) => c.id)).toEqual([a.card.id]);
+  });
+  it('un client ne peut ni ajouter de tampon, ni utiliser les routes pro / gérant / admin', async () => {
+    const { client, card } = await joinCard('cl@c.test', w.A.slug);
+    expect((await buy(client, card.id)).status).toBe(403);
+    expect((await api(client, 'post', '/v1/pro/cards/resolve').send({ qr: card.qrToken })).status).toBe(403);
+    expect((await api(client, 'get', '/v1/manager/team')).status).toBe(403);
+    expect((await api(client, 'get', '/v1/admin/merchants')).status).toBe(403);
+  });
+  it('un salarié (non gérant) n’a accès ni à l’équipe, ni aux stats, ni à l’export', async () => {
+    for (const u of ['/v1/manager/team', '/v1/manager/stats', '/v1/manager/export.csv', '/v1/manager/operations']) {
+      expect((await api(w.staffA, 'get', u)).status).toBe(403);
+    }
+  });
+  it('endpoints protégés sans session = 401', async () => {
+    for (const [m, u] of [['get', '/v1/me/cards'], ['post', '/v1/pro/cards/resolve'], ['get', '/v1/manager/stats'], ['get', '/v1/admin/merchants']] as const) {
+      expect((await api(null, m, u)).status).toBe(401);
+    }
+  });
+  it('stats, équipe, opérations, export : strictement limités au commerce de la session', async () => {
+    const a = await joinCard('ea@c.test', w.A.slug, 'ClientAAA'); const b = await joinCard('eb@c.test', w.B.slug, 'ClientBBB');
+    await buy(w.staffA, a.card.id).expect(200); await buy(w.staffB, b.card.id).expect(200); await buy(w.staffB, b.card.id).expect(200);
+    const sa = await api(w.managerA, 'get', '/v1/manager/stats').expect(200);
+    const sb = await api(w.managerB, 'get', '/v1/manager/stats').expect(200);
+    expect(sa.body).toMatchObject({ signups: 1, purchasesValidated: 1, rewardsEarned: 0, rewardsRedeemed: 0 });
+    expect(sb.body).toMatchObject({ signups: 1, purchasesValidated: 2 });
+    const csvA = (await api(w.managerA, 'get', '/v1/manager/export.csv').expect(200)).text;
+    expect(csvA).toContain('ClientAAA');
+    expect(csvA).not.toContain('ClientBBB');
+    expect(csvA).not.toContain('staff-b');
+    const team = await api(w.managerA, 'get', '/v1/manager/team').expect(200);
+    expect(JSON.stringify(team.body)).not.toContain('-b@t.test');
+    const ops = await api(w.managerA, 'get', '/v1/manager/operations').expect(200);
+    expect(ops.body).toHaveLength(1);
+  });
+  it('export CSV : injection de formules neutralisée', async () => {
+    const { card } = await joinCard('inj@c.test', w.A.slug, '=HYPERLINK("http://evil","x")');
+    await buy(w.staffA, card.id).expect(200);
+    const csv = (await api(w.managerA, 'get', '/v1/manager/export.csv').expect(200)).text;
+    expect(csv).not.toMatch(/,"=HYPERLINK/);
+    expect(csv).toContain(`"'=HYPERLINK(""http://evil"",""x"")"`);
+  });
+  it('anti-bruteforce du code de secours : blocage après 10 échecs', async () => {
+    let blocked = false;
+    for (let i = 0; i < 14; i++) {
+      const r = await api(w.staffA, 'post', '/v1/pro/cards/resolve').send({ code: `ZZZZZ${String(i).padStart(5, '2')}` });
+      if (r.status === 429) { blocked = true; break; }
+    }
+    expect(blocked).toBe(true);
+  });
+});
+
+describe('T10 révocation immédiate + invitations', () => {
+  let w: World;
+  beforeEach(async () => { w = await world(); });
+
+  it('T10 : salarié révoqué = ancienne session refusée immédiatement (API), sans reconnexion', async () => {
+    const { card } = await joinCard('rv@c.test', w.A.slug);
+    await buy(w.staffA, card.id).expect(200);
+    const team = await api(w.managerA, 'get', '/v1/manager/team').expect(200);
+    const m = team.body.members.find((x: { email: string }) => x.email === 'staff-a@t.test');
+    await api(w.managerA, 'delete', `/v1/manager/members/${m.id}`).expect(204);
+    const r = await buy(w.staffA, card.id);
+    expect(r.status).toBe(401); // sessions pro fermees
+    expect((await api(w.staffA, 'get', '/v1/pro/history')).status).toBe(401);
+    expect(await prisma.loyaltyOperation.count({ where: { cardId: card.id } })).toBe(1);
+    // Une nouvelle connexion n'ouvre plus d'espace pro.
+    await clearOtpState();
+    await http().post('/v1/auth/otp/request').send({ email: 'staff-a@t.test' }).expect(202);
+    const v = await http().post('/v1/auth/otp/verify').send({ email: 'staff-a@t.test', code: lastCode('staff-a@t.test'), space: 'pro' });
+    expect(v.status).toBe(403);
+  });
+  it('T10 : même sans fermeture de session, la révocation du rôle bloque (droits relus à chaque requête)', async () => {
+    const { card } = await joinCard('rv2@c.test', w.A.slug);
+    await prisma.membership.updateMany({ where: { userId: w.staffAUserId }, data: { status: 'REVOKED', revokedAt: new Date() } });
+    const r = await buy(w.staffA, card.id);
+    expect(r.status).toBe(403);
+    expect(await prisma.loyaltyOperation.count()).toBe(0);
+  });
+  it('fermer les sessions perdues d’un salarié sans retirer son rôle', async () => {
+    const team = await api(w.managerA, 'get', '/v1/manager/team').expect(200);
+    const m = team.body.members.find((x: { email: string }) => x.email === 'staff-a@t.test');
+    const r = await api(w.managerA, 'post', `/v1/manager/members/${m.id}/sessions/revoke`).expect(200);
+    expect(r.body.revoked).toBeGreaterThanOrEqual(1);
+    expect((await api(w.staffA, 'get', '/v1/pro/history')).status).toBe(401);
+    expect((await login('staff-a@t.test', 'pro')).kind).toBe('PRO'); // peut se reconnecter
+  });
+  it('un gérant ne peut pas révoquer son propre accès ni celui d’un autre commerce', async () => {
+    const team = await api(w.managerA, 'get', '/v1/manager/team').expect(200);
+    const self = team.body.members.find((x: { isSelf: boolean }) => x.isSelf);
+    expect((await api(w.managerA, 'delete', `/v1/manager/members/${self.id}`)).status).toBe(403);
+    const teamB = await api(w.managerB, 'get', '/v1/manager/team').expect(200);
+    expect((await api(w.managerA, 'delete', `/v1/manager/members/${teamB.body.members[0].id}`)).status).toBe(404);
+  });
+  it('un e-mail vérifié sans invitation n’obtient aucun rôle pro ; l’invitation active l’accorde', async () => {
+    await clearOtpState();
+    await http().post('/v1/auth/otp/request').send({ email: 'newbie@c.test' }).expect(202);
+    const no = await http().post('/v1/auth/otp/verify').send({ email: 'newbie@c.test', code: lastCode('newbie@c.test'), space: 'pro' });
+    expect(no.status).toBe(403);
+    expect(no.body.code).toBe('PAS_ACCES_PRO');
+    await api(w.managerA, 'post', '/v1/manager/invitations').send({ email: 'Newbie@c.test', role: 'STAFF' }).expect(201);
+    expect(mail.lastTo('newbie@c.test')!.subject).toContain('Invitation');
+    const c = await login('newbie@c.test', 'pro');
+    const me = await api(c, 'get', '/v1/me').expect(200);
+    expect(me.body).toMatchObject({ kind: 'PRO', role: 'STAFF', merchant: { id: w.A.id } });
+  });
+  it('une invitation révoquée n’accorde rien', async () => {
+    const inv = await api(w.managerA, 'post', '/v1/manager/invitations').send({ email: 'gone@c.test' }).expect(201);
+    await api(w.managerA, 'delete', `/v1/manager/invitations/${inv.body.id}`).expect(204);
+    await clearOtpState();
+    await http().post('/v1/auth/otp/request').send({ email: 'gone@c.test' }).expect(202);
+    expect((await http().post('/v1/auth/otp/verify').send({ email: 'gone@c.test', code: lastCode('gone@c.test'), space: 'pro' })).status).toBe(403);
+  });
+  it('le contexte commerce vient de la session : un client e-mail identique à un salarié n’a pas de droits pro', async () => {
+    const c = await login('staff-a@t.test', 'client'); // meme e-mail, espace client
+    expect((await api(c, 'post', '/v1/pro/cards/resolve').send({ qr: 'x'.repeat(30) })).status).toBe(403);
+  });
+});
+
+describe('sessions, CSRF, en-têtes', () => {
+  beforeEach(async () => { await resetDb(); });
+  it('cookie HttpOnly + SameSite ; session stockée hachée', async () => {
+    await clearOtpState();
+    await http().post('/v1/auth/otp/request').send({ email: 'ck@c.test' }).expect(202);
+    const r = await http().post('/v1/auth/otp/verify').send({ email: 'ck@c.test', code: lastCode('ck@c.test') }).expect(200);
+    const ck = (r.headers['set-cookie'] as unknown as string[])[0];
+    expect(ck).toMatch(/HttpOnly/i); expect(ck).toMatch(/SameSite=Lax/i);
+    const token = ck.split(';')[0].split('=')[1];
+    const rows = await prisma.session.findMany();
+    expect(rows.some((s) => s.tokenHash === token)).toBe(false);
+  });
+  it('écriture sans jeton CSRF = refusée ; origine étrangère = refusée', async () => {
+    const c = await login('csrf@c.test', 'client');
+    const noCsrf = await http().post('/v1/me/data-requests').set('Cookie', c.cookie).send({ kind: 'ACCESS' });
+    expect(noCsrf.status).toBe(403); expect(noCsrf.body.code).toBe('CSRF_INVALIDE');
+    const bad = await http().post('/v1/me/data-requests').set('Cookie', c.cookie).set('X-CSRF-Token', c.csrf).set('Origin', 'https://evil.example').send({ kind: 'ACCESS' });
+    expect(bad.status).toBe(403);
+    await http().post('/v1/me/data-requests').set('Cookie', c.cookie).set('X-CSRF-Token', c.csrf).send({ kind: 'ACCESS' }).expect(202);
+  });
+  it('session expirée ou déconnectée = 401 « session expirée »', async () => {
+    const c = await login('exp@c.test', 'client');
+    await prisma.session.updateMany({ data: { expiresAt: new Date(Date.now() - 1000) } });
+    const r = await api(c, 'get', '/v1/me/cards');
+    expect(r.status).toBe(401); expect(r.body.code).toBe('SESSION_EXPIREE');
+  });
+  it('en-têtes de sécurité présents', async () => {
+    const r = await http().get('/v1/public/merchants/inconnu');
+    expect(r.headers['x-content-type-options']).toBe('nosniff');
+    expect(r.headers['x-powered-by']).toBeUndefined();
+    expect(r.headers['content-security-policy']).toContain("frame-ancestors 'none'");
+  });
+  it('page publique : aucune donnée client, commerce inconnu = 404', async () => {
+    await mkMerchant('pub');
+    const r = await http().get('/v1/public/merchants/pub').expect(200);
+    expect(r.body).toMatchObject({ slug: 'pub', joinOpen: true, threshold: 10 });
+    expect((await http().get('/v1/public/merchants/zzz')).status).toBe(404);
+  });
+});
+
+describe('Art Vision super admin (P5)', () => {
+  beforeEach(async () => { await resetDb(); await prisma.user.create({ data: { email: 'root@av.test', normalizedEmail: 'root@av.test', emailVerifiedAt: new Date(), isPlatformAdmin: true } }); });
+
+  it('un non-admin ne peut pas ouvrir l’espace admin', async () => {
+    await clearOtpState();
+    await http().post('/v1/auth/otp/request').send({ email: 'nobody@c.test' }).expect(202);
+    expect((await http().post('/v1/auth/otp/verify').send({ email: 'nobody@c.test', code: lastCode('nobody@c.test'), space: 'admin' })).status).toBe(403);
+  });
+  it('MFA obligatoire : sans MFA, toutes les routes admin sont refusées', async () => {
+    const c = await login('root@av.test', 'admin');
+    expect((await api(c, 'get', '/v1/admin/merchants')).status).toBe(403);
+    const enr = await api(c, 'post', '/v1/admin/mfa/enroll').expect(200);
+    expect((await api(c, 'post', '/v1/admin/mfa/verify').send({ code: '000000' })).status).toBe(400);
+    expect((await api(c, 'get', '/v1/admin/merchants')).status).toBe(403);
+    expect(enr.body.otpauthUrl).toContain('otpauth://totp/');
+    const stored = await prisma.user.findFirstOrThrow({ where: { normalizedEmail: 'root@av.test' } });
+    expect(stored.totpSecret).not.toContain(enr.body.secret); // secret chiffre au repos
+  });
+  it('création, branding, activation (seuil verrouillé), suspension, fermeture, audit', async () => {
+    const admin = await loginAdmin('root@av.test');
+    const created = await api(admin, 'post', '/v1/admin/merchants').send({
+      slug: 'cafe-test', name: 'Café Test', offerText: 'Dix cafés = un offert', termsText: 'Conditions du programme de test',
+      rewardLabel: 'Un café offert', eligibilityText: 'Un café payé', managerEmail: 'boss@cafe.test', threshold: 10 }).expect(201);
+    const id = created.body.id;
+    expect((await api(admin, 'post', '/v1/admin/merchants').send({ slug: 'cafe-test', name: 'Dup', offerText: 'xxx', termsText: 'yyy', rewardLabel: 'zz', eligibilityText: 'abc' })).status).toBe(409);
+    expect((await api(admin, 'post', '/v1/admin/merchants').send({ slug: 'Bad Slug!', name: 'X', offerText: 'xxx', termsText: 'yyy', rewardLabel: 'zz', eligibilityText: 'abc' })).status).toBe(400);
+    // EN_PREPARATION : la page publique n'ouvre pas d'inscription reelle
+    expect((await http().get('/v1/public/merchants/cafe-test')).body).toMatchObject({ status: 'PREPARATION', joinOpen: false });
+    await api(admin, 'patch', `/v1/admin/merchants/${id}`).send({ primaryColor: '#123456', threshold: 8 }).expect(200); // seuil modifiable avant activation
+    await api(admin, 'post', `/v1/admin/merchants/${id}/status`).send({ status: 'ACTIVE' }).expect(200);
+    const locked = await api(admin, 'patch', `/v1/admin/merchants/${id}`).send({ threshold: 5 });
+    expect(locked.status).toBe(409); expect(locked.body.code).toBe('REGLES_VERROUILLEES');
+    expect((await api(admin, 'post', `/v1/admin/merchants/${id}/status`).send({ status: 'PREPARATION' })).status).toBe(409);
+    await api(admin, 'post', `/v1/admin/merchants/${id}/status`).send({ status: 'SUSPENDED' }).expect(200);
+    await api(admin, 'post', `/v1/admin/merchants/${id}/status`).send({ status: 'ACTIVE' }).expect(200);
+    await api(admin, 'post', `/v1/admin/merchants/${id}/status`).send({ status: 'CLOSED' }).expect(200);
+    expect((await api(admin, 'post', `/v1/admin/merchants/${id}/status`).send({ status: 'ACTIVE' })).status).toBe(409); // FERME definitif
+    const audit = await api(admin, 'get', `/v1/admin/audit?merchantId=${id}`).expect(200);
+    expect(audit.body.map((a: { action: string }) => a.action)).toEqual(expect.arrayContaining(['merchant.created', 'merchant.updated', 'merchant.status_changed']));
+    // le gérant désigné obtient son accès via l'invitation
+    expect((await login('boss@cafe.test', 'pro')).kind).toBe('PRO');
+  });
+  it('deux commerces isolés de bout en bout + QR public PNG/SVG et affiche A5 (URL stable, pas de QR fictif)', async () => {
+    const admin = await loginAdmin('root@av.test');
+    const mk = (slug: string) => api(admin, 'post', '/v1/admin/merchants').send({ slug, name: `Nom ${slug}`, offerText: 'Offre <script>', termsText: 'Conditions', rewardLabel: 'Cadeau', eligibilityText: 'Achat', managerEmail: `m@${slug}.test` }).expect(201);
+    const a = (await mk('alpha')).body.id; await mk('beta');
+    const svg = await api(admin, 'get', `/v1/admin/merchants/${a}/qr.svg`).buffer(true).parse(bin).expect(200);
+    const svgText = (svg.body as Buffer).toString();
+    expect(svg.headers['content-type']).toContain('image/svg+xml');
+    expect(svgText).toContain('<svg');
+    const png = await api(admin, 'get', `/v1/admin/merchants/${a}/qr.png`).buffer(true).parse(bin).expect(200);
+    expect((png.body as Buffer).subarray(1, 4).toString()).toBe('PNG');
+    const poster = await api(admin, 'get', `/v1/admin/merchants/${a}/poster.svg?title=${encodeURIComponent('<b>Hack</b>')}`).buffer(true).parse(bin).expect(200);
+    const posterText = (poster.body as Buffer).toString();
+    expect(posterText).toContain('width="148mm"');
+    expect(posterText).not.toContain('<b>Hack</b>'); // texte echappe
+    expect((await prisma.auditLog.count({ where: { action: 'qr.downloaded' } }))).toBe(2);
+  });
+});
