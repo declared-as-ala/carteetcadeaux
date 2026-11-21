@@ -1,9 +1,12 @@
 'use client';
+import { ChevronRight, CreditCard, UserRound } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { api, setCsrf } from '@/lib/api';
+import { api } from '@/lib/api';
 import { useMe } from '@/lib/useMe';
 import { CardView, LoyaltyCardFace } from '@/components/LoyaltyCard';
+import { PublicShell } from '@/components/PublicShell';
+import { EmptyState, Loading, Notice, Skeleton } from '@/components/ui';
 
 export default function MyCards() {
   const { me, error } = useMe('CLIENT', '/connexion');
@@ -11,36 +14,31 @@ export default function MyCards() {
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => { if (me) api<CardView[]>('/v1/me/cards').then(setCards).catch(() => setErr('Impossible de charger vos cartes. Vérifiez votre connexion.')); }, [me]);
 
-  async function logout() { await api('/v1/auth/logout', { method: 'POST' }).catch(() => undefined); setCsrf(null); location.href = '/'; }
-
   return (
-    <main className="mx-auto max-w-xl px-4 pt-safe pb-safe">
-      <header className="flex items-end justify-between py-5">
+    <PublicShell>
+      <div className="mb-5 flex items-end justify-between gap-3">
         <div>
           <p className="eyebrow">Mes cartes</p>
-          <h1 className="font-display text-3xl">{me?.user.firstName ? `Bonjour ${me.user.firstName}` : 'Bonjour'}</h1>
+          <h1 className="text-[1.9rem] font-extrabold leading-tight">{me?.user.firstName ? `Bonjour ${me.user.firstName}` : 'Bonjour'}</h1>
         </div>
-        <button onClick={logout} className="min-h-[44px] px-2 text-sm text-muted underline underline-offset-4">Se déconnecter</button>
-      </header>
-      {(err || error) && <p role="alert" className="panel text-danger">{err ?? error}</p>}
-      {!cards && !err && <div className="h-56 animate-pulse rounded-xl2 bg-line/50" aria-busy="true" aria-label="Chargement" />}
+        <Link href="/compte" className="btn btn-ghost btn-sm"><UserRound aria-hidden className="h-4 w-4" />Mon compte</Link>
+      </div>
+      {(err || error) && <Notice tone="danger">{err ?? error}</Notice>}
+      {!cards && !err && <Loading><Skeleton className="h-64 !rounded-3xl" /></Loading>}
       {cards?.length === 0 && (
-        <div className="panel text-center">
-          <p className="font-display text-2xl">Aucune carte pour l’instant</p>
-          <p className="mt-2 text-muted">Scannez le QR code affiché chez votre commerçant pour créer votre première carte.</p>
-        </div>
+        <EmptyState icon={<CreditCard className="h-5 w-5" />} title="Aucune carte pour l’instant">Scannez le QR code affiché chez votre commerçant pour créer votre première carte.</EmptyState>
       )}
-      <ul className="space-y-5">
+      <ul className="space-y-6">
         {cards?.map((c, i) => (
           <li key={c.id} className={`rise ${i ? 'rise-2' : ''}`}>
-            <Link href={`/mes-cartes/${c.id}`} className="block rounded-[1.6rem] focus-visible:outline-offset-4">
+            <Link href={`/mes-cartes/${c.id}`} className="group block rounded-[26px] focus-visible:outline-offset-4">
               <LoyaltyCardFace card={c} compact />
+              <span className="mt-2 flex min-h-[44px] items-center justify-end gap-1 pr-1 text-sm font-semibold text-brand">Ouvrir ma carte et mon QR<ChevronRight aria-hidden className="h-4 w-4 transition-transform group-hover:translate-x-0.5" /></span>
             </Link>
-            {c.merchant.status !== 'ACTIVE' && <p className="mt-2 text-sm text-warn">Service {c.merchant.status === 'SUSPENDED' ? 'suspendu' : c.merchant.status === 'CLOSED' ? 'fermé' : 'en préparation'} : consultation uniquement.</p>}
+            {c.merchant.status !== 'ACTIVE' && <Notice tone="warn" className="mt-1">Service {c.merchant.status === 'SUSPENDED' ? 'suspendu' : c.merchant.status === 'CLOSED' ? 'fermé' : 'en préparation'} : consultation uniquement.</Notice>}
           </li>
         ))}
       </ul>
-      <p className="mt-8 text-center text-sm text-muted"><Link className="underline underline-offset-4" href="/aide">Aide et installation sur l’écran d’accueil</Link></p>
-    </main>
+    </PublicShell>
   );
 }

@@ -2,63 +2,152 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ---------- Design tokens (direction : « Café Jasmin » — émeraude profond / crème / cuivre) ----------
-   Contrastes verifies : ink/paper 14:1 ; accent-text/paper 5.9:1 ; brand-ink/brand 12:1. */
+/* =====================================================================================
+   ART VISION - Design tokens (SaaS B2B premium : bleu / cyan / gris)
+   Palette imposee : #0B2545 #2563EB #06B6D4 #E0F7FA #F4F7FB #FFFFFF #64748B #E2E8F0 #172B4D
+   Ecart d accessibilite documente : #64748B (4,4:1 sur #F4F7FB) sert aux icones, bordures et grands
+   textes ; le texte secondaire courant utilise --muted (#52627A, >= 5,5:1). Le cyan #06B6D4 n est jamais
+   un texte (2,4:1 sur blanc) : le texte cyan utilise --accent-text #0E7490 (5,4:1).
+   ===================================================================================== */
 :root {
-  --paper: #f6f0e2;
-  --card: #fffaf0;
-  --ink: #12261f;
-  --muted: #55655c;
-  --line: #ddd3bd;
-  --brand: #0f4c3a;
-  --brand-ink: #f6f0e2;
-  --accent: #b87333;
-  --accent-text: #8a4f1d; /* cuivre assombri pour le texte courant */
-  --danger: #a6322b;
-  --ok: #1d6f47;
-  --warn: #8a5a00;
+  --navy: #0b2545;
+  --brand: #2563eb;
+  --brand-hover: #1d4fd8;
+  --brand-ink: #ffffff;
+  --brand-soft: #eaf1ff;
+  --accent: #06b6d4;
+  --accent-soft: #e0f7fa;
+  --accent-text: #0e7490;
+  --paper: #f4f7fb;
+  --card: #ffffff;
+  --ink: #172b4d;
+  --gray: #64748b;
+  --muted: #52627a;
+  --line: #e2e8f0;
+  --danger: #b42318;
+  --danger-soft: #fdecea;
+  --ok: #047857;
+  --ok-soft: #e3f6ee;
+  --warn: #b45309;
+  --warn-soft: #fef3e2;
+
+  --shadow-sm: 0 1px 2px rgba(11, 37, 69, .05);
+  --shadow: 0 1px 3px rgba(11, 37, 69, .06), 0 8px 24px -12px rgba(11, 37, 69, .14);
+  --shadow-lg: 0 12px 40px -12px rgba(11, 37, 69, .28);
+  --ease-out: cubic-bezier(.23, 1, .32, 1);
   --safe-top: env(safe-area-inset-top);
   --safe-bottom: env(safe-area-inset-bottom);
 }
 
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: 5rem; }
 body {
   background: var(--paper);
   color: var(--ink);
   font-family: var(--font-sans), system-ui, sans-serif;
-  /* grain discret : atmosphère « papier » sans image externe */
-  background-image: radial-gradient(1200px 500px at 85% -10%, rgba(184,115,51,.10), transparent 60%),
-                    radial-gradient(900px 500px at -10% 110%, rgba(15,76,58,.10), transparent 60%);
-  background-attachment: fixed;
   min-height: 100dvh;
+  -webkit-tap-highlight-color: rgba(37, 99, 235, .12);
 }
+h1, h2, h3, .font-display { font-family: var(--font-display), var(--font-sans), system-ui, sans-serif; letter-spacing: -0.02em; text-wrap: balance; }
+.tnum, .kpi-value { font-variant-numeric: tabular-nums; }
+button, a, input, select, textarea, label { touch-action: manipulation; }
+
 .pt-safe { padding-top: max(1rem, var(--safe-top)); }
 .pb-safe { padding-bottom: max(1rem, var(--safe-bottom)); }
 
-:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+.skip-link { position: absolute; left: -999px; top: 8px; z-index: 100; background: var(--navy); color: #fff; padding: .75rem 1rem; border-radius: 10px; font-weight: 600; }
+.skip-link:focus { left: 8px; }
 
 @layer components {
+  /* ---- Buttons ---- */
   .btn {
-    @apply inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 text-base font-semibold transition
+    @apply inline-flex min-h-[44px] select-none items-center justify-center gap-2 rounded-xl px-4 text-[15px] font-semibold leading-none
+           transition-[background-color,box-shadow,transform,border-color,color] duration-150
            active:scale-[.97] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100;
   }
-  .btn-primary { @apply bg-brand text-brand-ink hover:brightness-110; }
-  .btn-accent { @apply bg-accent text-white hover:brightness-105; background-color: var(--accent-text); }
-  .btn-ghost { @apply border border-line bg-card text-ink hover:bg-white; }
-  .btn-danger { @apply bg-danger text-white; }
+  .btn-lg { @apply min-h-[52px] px-6 text-base; }
+  .btn-sm { @apply min-h-[44px] px-3 text-sm; }
+  .btn-primary { @apply bg-brand text-brand-ink shadow-sm hover:bg-[var(--brand-hover)]; }
+  .btn-dark { @apply bg-navy text-white shadow-sm hover:brightness-125; }
+  .btn-accent { background: var(--accent-text); @apply text-white shadow-sm hover:brightness-110; }
+  .btn-ghost { @apply border border-line bg-card text-ink hover:border-[#cbd5e1] hover:bg-paper; }
+  .btn-danger { @apply bg-danger text-white hover:brightness-110; }
+  .btn-quiet { @apply text-muted hover:bg-paper hover:text-ink; }
+
+  /* ---- Forms ---- */
   .field {
-    @apply min-h-[48px] w-full rounded-xl border border-line bg-white px-4 text-base text-ink placeholder:text-muted/70;
+    @apply min-h-[48px] w-full rounded-xl border border-[#cbd5e1] bg-white px-3.5 text-base text-ink shadow-sm
+           transition-[border-color,box-shadow] duration-150 placeholder:text-gray hover:border-gray;
   }
+  .field:focus { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(37, 99, 235, .18); outline: none; }
+  .field:focus-visible { outline: none; }
   .label { @apply mb-1.5 block text-sm font-semibold text-ink; }
-  .panel { @apply rounded-xl2 border border-line bg-card p-5; }
-  .eyebrow { @apply text-xs font-bold uppercase tracking-[.16em] text-accent-text; }
+  .hint { @apply mt-1.5 text-[13px] leading-snug text-muted; }
+
+  /* ---- Surfaces ---- */
+  .panel { @apply rounded-2xl border border-line bg-card p-5 shadow-[var(--shadow-sm)]; }
+  .panel-flush { @apply overflow-hidden rounded-2xl border border-line bg-card shadow-[var(--shadow-sm)]; }
+  .eyebrow { @apply text-xs font-semibold uppercase tracking-[.08em] text-muted; }
+
+  /* ---- Badges ---- */
+  .badge { @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold leading-none; }
+  .badge-neutral { @apply bg-paper text-muted ring-1 ring-inset ring-line; }
+  .badge-brand { @apply bg-brand-soft text-[#1d4ed8]; }
+  .badge-cyan { @apply bg-accent-soft text-accent-text; }
+  .badge-ok { @apply bg-ok-soft text-ok; }
+  .badge-warn { @apply bg-warn-soft text-warn; }
+  .badge-danger { @apply bg-danger-soft text-danger; }
+
+  /* ---- KPI ---- */
+  .kpi { @apply rounded-2xl border border-line bg-card p-4 shadow-[var(--shadow-sm)]; }
+  .kpi-label { @apply text-[13px] font-semibold text-muted; }
+  .kpi-value { @apply mt-1 font-display text-[2rem] font-bold leading-none text-ink; }
+
+  /* ---- Tables (empilees en cartes sur mobile via data-label) ---- */
+  .tbl { @apply w-full border-collapse text-sm; }
+  .tbl th { @apply border-b border-line bg-paper px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-muted; }
+  .tbl td { @apply border-b border-line px-4 py-3 align-middle text-ink; }
+  .tbl tbody tr:last-child td { @apply border-b-0; }
+  .tbl tbody tr:hover td { background: #f9fbfe; }
+  @media (max-width: 767px) {
+    .tbl-stack thead { @apply sr-only; }
+    .tbl-stack, .tbl-stack tbody, .tbl-stack tr, .tbl-stack td { display: block; width: 100%; }
+    .tbl-stack tr { @apply border-b border-line px-4 py-3; }
+    .tbl-stack tbody tr:last-child { border-bottom: 0; }
+    .tbl-stack td { @apply flex items-baseline justify-between gap-4 border-0 !px-0 !py-1; }
+    .tbl-stack td::before { content: attr(data-label); @apply shrink-0 text-xs font-semibold text-muted; }
+  }
+
+  /* ---- Etats ---- */
+  .skel { @apply rounded-xl bg-[#e8edf4]; }
+  .empty { @apply flex flex-col items-center gap-2 rounded-2xl border border-dashed border-[#cbd5e1] bg-card px-5 py-10 text-center; }
+  .notice { @apply flex gap-3 rounded-xl border px-4 py-3 text-sm leading-snug; }
+  .notice-info { @apply border-[#bcd2fb] bg-brand-soft text-[#173c8f]; }
+  .notice-warn { @apply border-[#f3d3a3] bg-warn-soft text-[#7a3d09]; }
+  .notice-danger { @apply border-[#f3b8b2] bg-danger-soft text-danger; }
+  .notice-ok { @apply border-[#a7e3c8] bg-ok-soft text-ok; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .rise { animation: rise .3s cubic-bezier(.23,1,.32,1) both; }
-  .rise-2 { animation-delay: .08s; } .rise-3 { animation-delay: .16s; }
+  .rise { animation: rise .3s var(--ease-out) both; }
+  .rise-2 { animation-delay: .06s; } .rise-3 { animation-delay: .12s; }
   @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-  .stamp-pop { animation: pop .28s cubic-bezier(.23,1,.32,1) both; }
+  .stamp-pop { animation: pop .28s var(--ease-out) both; }
   @keyframes pop { from { transform: scale(.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  .skel { background-image: linear-gradient(90deg, transparent, rgba(255,255,255,.6), transparent); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; }
+  @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+  .sheet-in { animation: sheet .24s var(--ease-out) both; }
+  @keyframes sheet { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+  .check-draw path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: draw .35s .05s var(--ease-out) forwards; }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+  .bar-grow { transform-origin: bottom; animation: grow .4s var(--ease-out) both; }
+  @keyframes grow { from { transform: scaleY(.15); opacity: .4; } to { transform: none; opacity: 1; } }
 }
-@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+@media (hover: hover) and (pointer: fine) {
+  .lift { transition: transform .18s var(--ease-out), box-shadow .18s var(--ease-out); }
+  .lift:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  .check-draw path { stroke-dashoffset: 0; }
+}

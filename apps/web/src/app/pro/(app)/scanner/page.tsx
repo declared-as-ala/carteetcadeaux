@@ -1,8 +1,10 @@
 'use client';
+import { Camera, Gift, Keyboard, ScanLine, WifiOff } from 'lucide-react';
 import jsQR from 'jsqr';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api, fmtDate, newKey } from '@/lib/api';
 import { StampDots } from '@/components/LoyaltyCard';
+import { Badge, Notice, Spinner } from '@/components/ui';
 import { useProMe } from '@/lib/proContext';
 
 interface CardInfo {
@@ -13,7 +15,7 @@ interface OpResult { operationId: string; stampsBefore: number; stampsAfter: num
 type Phase =
   | { t: 'idle' }
   | { t: 'pending'; what: string }
-  | { t: 'done'; msg: string; tone: 'ok' | 'info' }
+  | { t: 'done'; msg: string; kind: 'purchase' | 'redeem'; created?: boolean }
   | { t: 'uncertain'; what: 'purchase' | 'redeem'; key: string; target: string; checkFailed?: boolean }
   | { t: 'error'; msg: string };
 
@@ -134,11 +136,11 @@ export default function Scanner() {
   async function onSuccess(r: OpResult, what: 'purchase' | 'redeem', rewardId?: string) {
     if (what === 'purchase') {
       purchaseKey.current = newKey(); setConfirmed(false);
-      setPhase({ t: 'done', tone: 'ok', msg: r.rewardCreated ? `Dixième achat validé : cadeau créé, compteur remis à 0.` : `Achat enregistré : ${r.stampsAfter} sur ${card!.threshold}.` });
+      setPhase({ t: 'done', kind: 'purchase', created: r.rewardCreated, msg: r.rewardCreated ? 'Dixième achat validé : cadeau créé, compteur remis à 0.' : `Achat enregistré : ${r.stampsAfter} sur ${card!.threshold}.` });
     } else {
       if (rewardId) delete redeemKeys.current[rewardId];
       setPickReward(null);
-      setPhase({ t: 'done', tone: 'ok', msg: 'Cadeau utilisé. Aucun tampon n’est ajouté.' });
+      setPhase({ t: 'done', kind: 'redeem', msg: 'Cadeau utilisé. Aucun tampon n’est ajouté.' });
     }
     navigator.vibrate?.([40, 40, 40]);
     // Etat affiche = etat confirme par le serveur.
@@ -146,102 +148,138 @@ export default function Scanner() {
   }
 
   function reset() { setCard(null); setPhase({ t: 'idle' }); setResolveErr(null); setCode(''); if (mode === 'camera') startCam(); }
+  const tz = me.merchant!.timezone;
 
   return (
-    <div className="pb-6">
-      {!online && <p role="alert" className="panel mb-3 border-danger/60 text-sm font-semibold text-danger">Hors connexion : aucune validation n’est possible. Rien n’est enregistré tant que le serveur n’a pas confirmé.</p>}
+    <div className="mx-auto max-w-2xl">
+      {!online && (
+        <Notice tone="danger" className="mb-3"><WifiOff aria-hidden className="mr-1 inline h-4 w-4" /><strong>Hors connexion.</strong> Aucune validation n’est possible ; rien n’est enregistré tant que le serveur n’a pas confirmé.</Notice>
+      )}
 
       {!card && (
-        <section aria-labelledby="scan-t">
-          <h2 id="scan-t" className="sr-only">Scanner une carte</h2>
-          <div role="tablist" aria-label="Mode de recherche" className="mb-3 grid grid-cols-2 gap-2">
+        <section aria-labelledby="scan-t" className="rise">
+          <h1 id="scan-t" className="sr-only">Scanner une carte</h1>
+          <div role="tablist" aria-label="Mode de recherche" className="mb-4 grid grid-cols-2 rounded-2xl bg-[#e7edf6] p-1">
             {(['camera', 'code'] as const).map((m) => (
-              <button key={m} role="tab" aria-selected={mode === m} className={`btn ${mode === m ? 'btn-primary' : 'btn-ghost'}`}
-                      onClick={() => { setMode(m); if (m === 'camera') startCam(); else stopCam(); }}>{m === 'camera' ? 'Caméra' : 'Code de secours'}</button>
+              <button key={m} role="tab" aria-selected={mode === m}
+                      className={`flex min-h-[48px] items-center justify-center gap-2 rounded-xl text-[15px] font-semibold transition-colors ${mode === m ? 'bg-card text-ink shadow-sm' : 'text-muted hover:text-ink'}`}
+                      onClick={() => { setMode(m); if (m === 'camera') startCam(); else stopCam(); }}>
+                {m === 'camera' ? <Camera aria-hidden className="h-[18px] w-[18px]" /> : <Keyboard aria-hidden className="h-[18px] w-[18px]" />}
+                {m === 'camera' ? 'Caméra' : 'Code de secours'}
+              </button>
             ))}
           </div>
 
           {mode === 'camera' && (
             <div>
-              <div className="relative aspect-[3/4] w-full overflow-hidden rounded-xl2 bg-ink sm:aspect-video">
+              <div className="relative aspect-[4/5] w-full overflow-hidden rounded-3xl bg-navy shadow-lift sm:aspect-video">
                 <video ref={video} playsInline muted className="h-full w-full object-cover" aria-label="Aperçu de la caméra" />
-                {cam === 'on' && <div aria-hidden className="pointer-events-none absolute inset-[18%] rounded-3xl border-2 border-white/80 shadow-[0_0_0_999px_rgba(0,0,0,.35)]" />}
+                {cam === 'on' && (
+                  <div aria-hidden className="pointer-events-none absolute inset-0 grid place-items-center">
+                    <div className="relative aspect-square w-[68%] max-w-[300px] rounded-3xl shadow-[0_0_0_999px_rgba(11,37,69,.55)]">
+                      {['left-0 top-0 border-l-4 border-t-4 rounded-tl-3xl', 'right-0 top-0 border-r-4 border-t-4 rounded-tr-3xl', 'left-0 bottom-0 border-l-4 border-b-4 rounded-bl-3xl', 'right-0 bottom-0 border-r-4 border-b-4 rounded-br-3xl'].map((c) => <span key={c} className={`absolute h-9 w-9 border-accent ${c}`} />)}
+                    </div>
+                  </div>
+                )}
                 {cam !== 'on' && (
-                  <div className="absolute inset-0 grid place-items-center p-6 text-center text-paper">
-                    {cam === 'starting' ? <p>Ouverture de la caméra…</p> : (
+                  <div className="absolute inset-0 grid place-items-center p-6 text-center text-white">
+                    {cam === 'starting' ? <p className="flex items-center gap-2"><Spinner />Ouverture de la caméra…</p> : (
                       <div>
-                        <p className="font-display text-2xl">Scanner le QR du client</p>
-                        <p className="mt-2 text-sm text-paper/80">Le navigateur va demander l’autorisation d’utiliser la caméra. Elle ne sert qu’à lire le QR code.</p>
-                        <button className="btn btn-accent mt-5" onClick={startCam}>Activer la caméra</button>
+                        <span aria-hidden className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-white/10"><ScanLine className="h-7 w-7 text-accent" /></span>
+                        <p className="mt-4 font-display text-2xl font-bold">Scanner le QR du client</p>
+                        <p className="mx-auto mt-2 max-w-xs text-sm text-white/75">Le navigateur va demander l’autorisation d’utiliser la caméra. Elle ne sert qu’à lire le QR code.</p>
+                        <button className="btn btn-primary btn-lg mt-5" onClick={startCam}>Activer la caméra</button>
                       </div>
                     )}
                   </div>
                 )}
               </div>
-              <p className="mt-2 text-sm text-muted">Un scan seul n’ajoute aucun tampon : vous confirmerez l’achat à l’étape suivante.</p>
+              <p className="mt-3 text-center text-sm text-muted">Un scan seul n’ajoute aucun tampon : vous confirmerez l’achat à l’étape suivante.</p>
             </div>
           )}
-          {cam === 'denied' && <p role="alert" className="panel mt-3 text-sm text-warn">Caméra refusée. Autorisez-la dans les réglages du navigateur, ou saisissez le code de secours affiché sur la carte du client.</p>}
-          {cam === 'unavailable' && <p role="alert" className="panel mt-3 text-sm text-warn">Caméra indisponible (ou connexion non sécurisée). Saisissez le code de secours du client.</p>}
+          {cam === 'denied' && <Notice tone="warn" className="mt-3">Caméra refusée. Autorisez-la dans les réglages du navigateur, ou saisissez le code de secours affiché sur la carte du client.</Notice>}
+          {cam === 'unavailable' && <Notice tone="warn" className="mt-3">Caméra indisponible (ou connexion non sécurisée). Saisissez le code de secours du client.</Notice>}
 
           {mode === 'code' && (
             <form className="panel space-y-3" onSubmit={(e) => { e.preventDefault(); resolve({ code }); }}>
               <label className="label" htmlFor="bk">Code de secours du client</label>
-              <input id="bk" className="field text-center font-mono text-2xl uppercase tracking-[.15em]" autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false}
+              <input id="bk" className="field !min-h-[60px] text-center font-mono text-2xl font-semibold uppercase tracking-[.15em]" autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false}
                      value={code} onChange={(e) => setCode(e.target.value)} placeholder="XXXXX XXXXX" />
-              <button className="btn btn-primary w-full" disabled={code.replace(/\W/g, '').length < 6 || !online}>Rechercher la carte</button>
+              <button className="btn btn-primary btn-lg w-full" disabled={code.replace(/\W/g, '').length < 6 || !online}>Rechercher la carte</button>
+              <p className="hint">Le client lit ce code sur sa carte numérique. La recherche se limite à votre commerce.</p>
             </form>
           )}
-          {resolveErr && <p role="alert" className="panel mt-3 border-danger/50 font-semibold text-danger">{resolveErr}</p>}
+          {resolveErr && <Notice tone="danger" className="mt-3">{resolveErr}</Notice>}
         </section>
       )}
 
       {card && (
-        <section className="rise space-y-4" aria-labelledby="client-t">
-          <div className="panel">
-            <p className="eyebrow">Carte trouvée · {me.merchant!.name}</p>
-            <h2 id="client-t" className="mt-1 font-display text-3xl">{card.clientLabel}</h2>
-            <p className="mt-3 font-display text-5xl leading-none">{card.stampCount}<span className="text-2xl text-muted"> sur {card.threshold}</span></p>
-            <div className="mt-4 rounded-2xl bg-brand p-4 text-brand-ink"><StampDots count={card.stampCount} threshold={card.threshold} size="sm" /></div>
-            <p className="mt-3 text-lg"><strong>{card.rewardsAvailable}</strong> cadeau{card.rewardsAvailable > 1 ? 'x' : ''} disponible{card.rewardsAvailable > 1 ? 's' : ''}</p>
-          </div>
-
-          <div className="panel" aria-live="polite">
-            <h3 className="font-display text-xl">Ajouter un achat</h3>
-            <label className="mt-3 flex min-h-[48px] items-start gap-3 text-[15px]">
-              <input type="checkbox" className="mt-1 h-6 w-6 shrink-0 accent-[var(--brand)]" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} disabled={busy || !writable} />
-              <span>Je confirme avoir constaté un <strong>achat éligible réellement payé</strong>.</span>
-            </label>
-            <button className="btn btn-primary mt-3 w-full text-lg" disabled={!confirmed || busy || !online || !writable || phase.t === 'uncertain'} onClick={purchase}>
-              {busy ? 'Envoi en cours…' : 'Ajouter un achat'}
-            </button>
-
-            {phase.t === 'pending' && <p role="status" className="mt-3 text-sm text-muted">{phase.what} Ne touchez plus au bouton.</p>}
-            {phase.t === 'done' && <p role="status" className="mt-3 rounded-xl bg-ok/10 p-3 font-semibold text-ok">✓ {phase.msg}</p>}
-            {phase.t === 'error' && <p role="alert" className="mt-3 rounded-xl bg-danger/10 p-3 font-semibold text-danger">{phase.msg}</p>}
-            {phase.t === 'uncertain' && (
-              <div role="alert" className="mt-3 rounded-xl border border-warn/60 bg-warn/10 p-3 text-sm">
-                <p className="font-bold text-warn">Résultat à vérifier</p>
-                <p className="mt-1">{phase.checkFailed ? 'Impossible de joindre le serveur pour vérifier.' : 'Le serveur n’a pas confirmé cette opération.'} Ne créez pas une nouvelle validation avant vérification.</p>
-                <div className="mt-3 grid gap-2">
-                  <button className="btn btn-ghost" onClick={() => checkStatus(phase.what, phase.key, phase.target)}>Vérifier le résultat</button>
-                  {!phase.checkFailed && <button className="btn btn-ghost" onClick={() => (phase.what === 'purchase' ? purchase() : redeem(phase.target))}>Renvoyer (même opération, sans doublon)</button>}
-                </div>
+        <section className="rise space-y-3" aria-labelledby="client-t">
+          <div className="panel overflow-hidden !p-0">
+            <div className="flex items-center justify-between gap-3 bg-navy px-5 py-4 text-white">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold uppercase tracking-[.08em] text-white/60">Carte trouvée · {me.merchant!.name}</p>
+                <h2 id="client-t" className="truncate font-display text-2xl font-bold">{card.clientLabel}</h2>
               </div>
-            )}
+              <div className="shrink-0 text-right" aria-label={`${card.stampCount} tampons sur ${card.threshold}`}>
+                <p className="tnum font-display text-4xl font-bold leading-none">{card.stampCount}<span className="text-lg font-semibold text-white/60"> / {card.threshold}</span></p>
+              </div>
+            </div>
+            <div className="space-y-3 px-5 py-4">
+              <div className="rounded-xl bg-[#0f2f58] p-3"><StampDots count={card.stampCount} threshold={card.threshold} size="sm" /></div>
+              <p className="flex items-center gap-2 text-[15px]"><Gift aria-hidden className="h-[18px] w-[18px] text-accent-text" /><span><strong>{card.rewardsAvailable}</strong> cadeau{card.rewardsAvailable > 1 ? 'x' : ''} disponible{card.rewardsAvailable > 1 ? 's' : ''}</span></p>
+            </div>
           </div>
 
+          {phase.t === 'done' && (
+            <div role="status" className="panel rise !border-[#a7e3c8] !bg-ok-soft text-center">
+              <span aria-hidden className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-ok text-white">
+                <svg viewBox="0 0 24 24" className="check-draw h-8 w-8" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 13l4 4L19 7" /></svg>
+              </span>
+              <p className="mt-3 font-display text-xl font-bold text-ok">{phase.msg}</p>
+              <div className="mt-4 grid gap-2">
+                <button className="btn btn-dark btn-lg" onClick={reset}>Scanner la carte suivante</button>
+                <button className="btn btn-ghost" onClick={() => setPhase({ t: 'idle' })}>Ajouter un autre achat sur cette carte</button>
+              </div>
+            </div>
+          )}
+          {phase.t === 'error' && <Notice tone="danger">{phase.msg}</Notice>}
+          {phase.t === 'uncertain' && (
+            <Notice tone="warn">
+              <p className="font-bold">Résultat à vérifier</p>
+              <p className="mt-1">{phase.checkFailed ? 'Impossible de joindre le serveur pour vérifier.' : 'Le serveur n’a pas confirmé cette opération.'} Ne créez pas une nouvelle validation avant vérification.</p>
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                <button className="btn btn-dark" onClick={() => checkStatus(phase.what, phase.key, phase.target)}>Vérifier le résultat</button>
+                {!phase.checkFailed && <button className="btn btn-ghost" onClick={() => (phase.what === 'purchase' ? purchase() : redeem(phase.target))}>Renvoyer (même opération, sans doublon)</button>}
+              </div>
+            </Notice>
+          )}
+          {phase.t === 'pending' && <p role="status" className="flex items-center justify-center gap-2 py-1 text-sm font-medium text-muted"><Spinner />{phase.what} Ne touchez plus au bouton.</p>}
+
+          {phase.t !== 'done' && (
+            <div className="panel space-y-3" aria-labelledby="add-t">
+              <h3 id="add-t" className="font-display text-lg font-bold">Ajouter un achat</h3>
+              <label className="flex min-h-[52px] cursor-pointer items-start gap-3 rounded-xl border border-line bg-paper px-3.5 py-3 text-[15px] has-[:checked]:border-brand has-[:checked]:bg-brand-soft">
+                <input type="checkbox" className="mt-0.5 h-6 w-6 shrink-0 accent-[var(--brand)]" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} disabled={busy || !writable} />
+                <span>Je confirme avoir constaté un <strong>achat éligible réellement payé</strong>.</span>
+              </label>
+              <button className="btn btn-primary btn-lg w-full text-lg" disabled={!confirmed || busy || !online || !writable || phase.t === 'uncertain'} onClick={purchase}>
+                {busy ? <><Spinner />Envoi en cours…</> : 'Ajouter un achat'}
+              </button>
+            </div>
+          )}
+
           <div className="panel">
-            <h3 className="font-display text-xl">Utiliser un cadeau</h3>
+            <h3 className="font-display text-lg font-bold">Utiliser un cadeau</h3>
             {card.rewards.length === 0 && <p className="mt-2 text-sm text-muted">Aucun cadeau disponible sur cette carte.</p>}
             <ul className="mt-2 space-y-2">
               {card.rewards.map((r, i) => (
-                <li key={r.id} className="rounded-xl border border-line bg-white p-3">
-                  <div className="flex items-center justify-between gap-2"><span className="font-semibold">{card.rewardLabel} <span className="text-sm font-normal text-muted">#{i + 1} · gagné le {fmtDate(r.createdAt, me.merchant!.timezone)}</span></span></div>
+                <li key={r.id} className="rounded-xl border border-line bg-paper p-3">
+                  <p className="font-semibold">{card.rewardLabel} <span className="text-sm font-normal text-muted">#{i + 1} · gagné le {fmtDate(r.createdAt, tz)}</span></p>
                   {pickReward === r.id ? (
                     <div className="mt-3 grid gap-2">
                       <p className="text-sm">Confirmer l’utilisation de ce cadeau ? Cette action est définitive.</p>
-                      <button className="btn btn-accent" disabled={busy || !online || !writable} onClick={() => redeem(r.id)}>{busy ? 'Envoi…' : 'Utiliser ce cadeau'}</button>
+                      <button className="btn btn-accent btn-lg" disabled={busy || !online || !writable} onClick={() => redeem(r.id)}>{busy ? <><Spinner />Envoi…</> : 'Utiliser ce cadeau'}</button>
                       <button className="btn btn-ghost" disabled={busy} onClick={() => setPickReward(null)}>Annuler</button>
                     </div>
                   ) : <button className="btn btn-ghost mt-2 w-full" disabled={busy || !writable} onClick={() => setPickReward(r.id)}>Sélectionner ce cadeau</button>}
@@ -251,10 +289,10 @@ export default function Scanner() {
           </div>
 
           {card.recent.length > 0 && (
-            <div className="panel"><h3 className="font-display text-xl">Dernières opérations</h3>
-              <ul className="mt-2 divide-y divide-line text-sm">{card.recent.map((o) => <li key={o.id} className="flex justify-between py-2"><span>{o.type === 'PURCHASE' ? 'Achat' : o.type === 'REWARD_REDEMPTION' ? 'Cadeau utilisé' : 'Correction'}</span><span className="text-muted">{fmtDate(o.at, me.merchant!.timezone)}</span></li>)}</ul></div>
+            <div className="panel"><h3 className="font-display text-lg font-bold">Dernières opérations</h3>
+              <ul className="mt-2 divide-y divide-line text-sm">{card.recent.map((o) => <li key={o.id} className="flex items-center justify-between gap-3 py-2.5"><span className="flex items-center gap-2">{o.type === 'PURCHASE' ? <Badge tone="brand">Achat</Badge> : o.type === 'REWARD_REDEMPTION' ? <Badge tone="ok">Cadeau utilisé</Badge> : <Badge tone="warn">Correction</Badge>}</span><span className="text-muted">{fmtDate(o.at, tz)}</span></li>)}</ul></div>
           )}
-          <button className="btn btn-ghost w-full" onClick={reset} disabled={busy}>Scanner une autre carte</button>
+          {phase.t !== 'done' && <button className="btn btn-ghost w-full" onClick={reset} disabled={busy}>Scanner une autre carte</button>}
         </section>
       )}
     </div>

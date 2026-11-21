@@ -1,32 +1,21 @@
 import type { Config } from 'tailwindcss';
 
-// Design system neutre et adaptable : les couleurs de marque d'un commerce surchargent --brand / --accent.
-// Couleurs a base de variables CSS, avec support des modificateurs d opacite (bg-ok/10) via color-mix.
+// Design system : les couleurs sont des variables CSS (theme commerce surchargeable via --brand / --accent),
+// avec support des modificateurs d opacite (bg-ok/10) grace a color-mix.
 const v = (n: string) => `color-mix(in srgb, var(--${n}) calc(<alpha-value> * 100%), transparent)`;
+const names = ['paper', 'card', 'ink', 'muted', 'gray', 'line', 'navy', 'brand', 'brand-ink', 'brand-soft', 'accent', 'accent-soft', 'accent-text', 'danger', 'danger-soft', 'ok', 'ok-soft', 'warn', 'warn-soft'];
+
 const config: Config = {
   content: ['./src/**/*.{ts,tsx}'],
   theme: {
     extend: {
-      colors: {
-        paper: v('paper'),
-        card: v('card'),
-        ink: v('ink'),
-        muted: v('muted'),
-        line: v('line'),
-        brand: v('brand'),
-        'brand-ink': v('brand-ink'),
-        accent: v('accent'),
-        'accent-text': v('accent-text'),
-        danger: v('danger'),
-        ok: v('ok'),
-        warn: v('warn'),
-      },
+      colors: Object.fromEntries(names.map((n) => [n, v(n)])),
       fontFamily: {
-        display: ['var(--font-display)', 'Georgia', 'serif'],
+        display: ['var(--font-display)', 'system-ui', 'sans-serif'],
         sans: ['var(--font-sans)', 'system-ui', 'sans-serif'],
       },
       borderRadius: { xl2: '1.25rem' },
-      boxShadow: { card: '0 1px 0 rgba(255,255,255,.5) inset, 0 18px 40px -18px rgba(15,52,40,.45)' },
+      boxShadow: { card: 'var(--shadow)', lift: 'var(--shadow-lg)' },
     },
   },
   plugins: [],

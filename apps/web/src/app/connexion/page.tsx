@@ -4,6 +4,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import { ApiError, api } from '@/lib/api';
 import { OtpFlow } from '@/components/OtpFlow';
+import { PublicShell } from '@/components/PublicShell';
+import { Notice } from '@/components/ui';
 
 function Inner() {
   const router = useRouter();
@@ -25,21 +27,23 @@ function Inner() {
   }
 
   return (
-    <main className="mx-auto max-w-md px-4 pt-safe pb-safe">
-      <p className="eyebrow mt-8">{create ? 'Nouvelle carte' : 'Retrouver ma carte'}</p>
-      <h1 className="mt-2 font-display text-4xl leading-tight">{create ? 'Créez votre carte' : 'Content de vous revoir'}</h1>
-      <p className="mt-2 text-muted">
-        {create ? 'Confirmez votre e-mail avec un code. Votre carte démarre à zéro tampon.' : 'Confirmez à nouveau votre e-mail : vos cartes et vos cadeaux sont retrouvés tels que vous les avez laissés.'}
-      </p>
-      {create && (
-        <p className="panel mt-4 text-sm text-muted">
-          Nous collectons uniquement votre e-mail vérifié et, si vous le souhaitez, votre prénom, pour gérer votre carte. Aucun message publicitaire.
-          {' '}<Link className="font-semibold text-ink underline underline-offset-4" href="/confidentialite" target="_blank">Lire la notice de confidentialité</Link>.
+    <PublicShell nav={false}>
+      <div className="mx-auto max-w-md">
+        <p className="eyebrow">{create ? 'Nouvelle carte' : 'Retrouver ma carte'}</p>
+        <h1 className="mt-1 text-[1.9rem] font-extrabold leading-tight">{create ? 'Créez votre carte' : 'Content de vous revoir'}</h1>
+        <p className="mt-2 text-muted">
+          {create ? 'Confirmez votre e-mail avec un code. Votre carte démarre à zéro tampon.' : 'Confirmez à nouveau votre e-mail : vos cartes et vos cadeaux sont retrouvés tels que vous les avez laissés.'}
         </p>
-      )}
-      <div className="panel mt-5"><OtpFlow space="client" askFirstName={create} onDone={done} /></div>
-      {err && <p role="alert" className="mt-4 text-sm font-medium text-danger">{err}</p>}
-    </main>
+        {create && (
+          <p className="mt-4 text-sm text-muted">
+            Nous collectons uniquement votre e-mail vérifié et, si vous le souhaitez, votre prénom, pour gérer votre carte. Aucun message publicitaire.
+            {' '}<Link className="font-semibold text-brand underline underline-offset-4" href="/confidentialite" target="_blank">Lire la notice de confidentialité</Link>.
+          </p>
+        )}
+        <div className="panel mt-5 !p-5 shadow-card"><OtpFlow space="client" askFirstName={create} onDone={done} /></div>
+        {err && <Notice tone="danger" className="mt-4">{err}</Notice>}
+      </div>
+    </PublicShell>
   );
 }
 export default function Page() { return <Suspense><Inner /></Suspense>; }

@@ -14,8 +14,8 @@ test.describe.serial('Dashboard Gérant (Café Jasmin)', () => {
     await otpLogin(mgr, 'gerant.jasmin@demo.test');
     await mgr.waitForURL(/\/pro\/scanner/);
     // Un gérant voit les onglets de gestion ; un salarié ne les verrait pas.
-    for (const t of ['Opérations', 'Stats', 'Équipe']) await expect(mgr.getByRole('link', { name: t })).toBeVisible();
-    await mgr.getByRole('link', { name: 'Équipe' }).click();
+    for (const t of ['Opérations', 'Tableau', 'Clients']) await expect(mgr.getByRole('link', { name: t })).toBeVisible();
+    await mgr.goto('/pro/equipe');   // « Équipe » est dans le menu « Plus » sur mobile
     await expect(mgr.getByRole('heading', { name: 'Équipe' })).toBeVisible();
 
     await mgr.getByLabel('E-mail de la personne').fill(invitee);
@@ -37,10 +37,10 @@ test.describe.serial('Dashboard Gérant (Café Jasmin)', () => {
 
     // Révocation par le gérant : effet immédiat sur la session déjà ouverte.
     await mgr.reload();
-    await mgr.getByRole('link', { name: 'Équipe' }).click();
+    await mgr.goto('/pro/equipe');
     const card = mgr.locator('li', { hasText: invitee });
-    mgr.once('dialog', (d) => d.accept());
     await card.getByRole('button', { name: 'Révoquer l’accès' }).click();
+    await mgr.getByRole('dialog').getByRole('button', { name: 'Révoquer l’accès' }).click();
     await expect(mgr.getByText('Accès révoqué immédiatement.')).toBeVisible();
     await staff.goto('/pro/scanner');
     await staff.waitForURL(/\/pro\/connexion/);                                    // plus d'accès, sans reconnexion préalable
@@ -58,31 +58,31 @@ test.describe.serial('Dashboard Gérant (Café Jasmin)', () => {
     const page = await ctx.newPage();
     await page.goto('/pro/operations');
     await expect(page.getByRole('heading', { name: 'Opérations' })).toBeVisible();
-    const row = page.locator('li', { hasText: gname });
+    const row = page.locator('tr', { hasText: gname });
     await expect(row.first()).toBeVisible();
     // Seul le dernier achat de la carte propose « Annuler ».
-    await expect(page.locator('li', { hasText: gname }).getByRole('button', { name: 'Annuler' })).toHaveCount(1);
+    await expect(page.locator('tr', { hasText: gname }).getByRole('button', { name: 'Annuler' })).toHaveCount(1);
     await page.screenshot({ path: join(SHOTS, 'gerant-operations-1280.png'), fullPage: true });
 
-    await page.locator('li', { hasText: gname }).getByRole('button', { name: 'Annuler' }).click();
+    await page.locator('tr', { hasText: gname }).getByRole('button', { name: 'Annuler' }).click();
     const dlg = page.getByRole('dialog', { name: 'Annuler le dernier achat' });
     await expect(dlg).toBeVisible();
     await expect(dlg.getByRole('button', { name: 'Confirmer l’annulation' })).toBeDisabled();   // motif obligatoire
     await dlg.getByLabel(/Motif/).fill('Erreur de saisie constatée');
     await dlg.getByRole('button', { name: 'Confirmer l’annulation' }).click();
     await expect(page.getByText(/Correction enregistrée/)).toBeVisible();
-    await expect(page.locator('li', { hasText: gname }).getByText(/motif : Erreur de saisie constatée/)).toBeVisible();          // compensation visible, initial conservé
-    await expect(page.locator('li', { hasText: gname }).getByRole('button', { name: 'Annuler' })).toHaveCount(0); // plus de chaînage
+    await expect(page.locator('tr', { hasText: gname }).getByText(/Motif : Erreur de saisie constatée/)).toBeVisible();          // compensation visible, initial conservé
+    await expect(page.locator('tr', { hasText: gname }).getByRole('button', { name: 'Annuler' })).toHaveCount(0); // plus de chaînage
 
     // Statistiques : 4 KPI distincts + définitions
     await page.goto('/pro/statistiques');
-    for (const k of ['Inscriptions', 'Achats validés', 'Cadeaux gagnés', 'Cadeaux utilisés']) await expect(page.getByText(k, { exact: true })).toBeVisible();
+    for (const k of ['Inscriptions', 'Achats validés', 'Cadeaux gagnés', 'Cadeaux utilisés']) await expect(page.locator('dt', { hasText: new RegExp('^' + k + '$') })).toBeVisible();
     await expect(page.getByText('Achats confirmés par le personnel et non annulés.')).toBeVisible();
-    await expect(page.getByText(/correction d’achat sur la période/)).toBeVisible();
+    await expect(page.getByText(/corrections? d’achat sur la période/)).toBeVisible();
     await page.screenshot({ path: join(SHOTS, 'gerant-stats-1280.png'), fullPage: true });
 
     // Export CSV : limité au commerce, cellules protégées
-    const href = await page.getByRole('link', { name: /Exporter les opérations/ }).getAttribute('href');
+    const href = await page.getByRole('link', { name: /Exporter/ }).getAttribute('href');
     const csv = await api.get(`${baseURL}${href}`);
     expect(csv.status()).toBe(200);
     expect(csv.headers()['content-type']).toContain('text/csv');
@@ -104,7 +104,7 @@ test.describe.serial('Dashboard Gérant (Café Jasmin)', () => {
     await page.goto('/pro/connexion');
     await otpLogin(page, 'gerant.ble@demo.test');
     await page.waitForURL(/\/pro\/scanner/);
-    await expect(page.getByRole('heading', { name: 'Boulangerie Blé Doré' })).toBeVisible();
+    await expect(page.getByText('Boulangerie Blé Doré').first()).toBeVisible();
     await page.goto('/pro/operations');
     await expect(page.getByText(gname)).toHaveCount(0);
     await ctx.close();

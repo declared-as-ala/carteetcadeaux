@@ -1,7 +1,10 @@
 'use client';
+import { Gift, ScrollText, UserPlus } from 'lucide-react';
 import Link from 'next/link';
 import { use, useEffect, useState } from 'react';
 import { ApiError, api } from '@/lib/api';
+import { PublicShell } from '@/components/PublicShell';
+import { Loading, Notice, Skeleton } from '@/components/ui';
 
 interface Merchant {
   slug: string; name: string; logoUrl: string | null; primaryColor: string; accentColor: string; offerText: string; termsText: string;
@@ -22,40 +25,44 @@ export default function MerchantPage({ params }: { params: Promise<{ slug: strin
     api<Merchant>(`/v1/public/merchants/${slug}`).then(setM).catch((e) => setErr(e instanceof ApiError && e.status === 404 ? 'Commerce introuvable.' : 'Chargement impossible. Vérifiez votre connexion.'));
   }, [slug]);
 
-  if (err) return <main className="mx-auto max-w-xl px-4 pt-safe"><p role="alert" className="panel mt-8 text-danger">{err}</p></main>;
-  if (!m) return <main className="mx-auto max-w-xl px-4 pt-safe"><div className="mt-8 h-64 animate-pulse rounded-xl2 bg-line/50" aria-busy="true" aria-label="Chargement" /></main>;
-
   return (
-    <main className="mx-auto max-w-xl px-4 pt-safe pb-safe" style={{ ['--brand' as string]: m.primaryColor, ['--accent' as string]: m.accentColor }}>
-      <section className="rise mt-4 overflow-hidden rounded-[1.6rem] bg-brand p-7 text-brand-ink shadow-card">
-        <div className="flex items-center gap-3">
-          {m.logoUrl
-            // eslint-disable-next-line @next/next/no-img-element
-            ? <img src={m.logoUrl} alt="" className="h-14 w-14 rounded-full bg-white/90 object-cover" />
-            : <span aria-hidden className="grid h-14 w-14 place-items-center rounded-full border border-white/30 font-display text-2xl">{m.name[0]}</span>}
-          <h1 className="font-display text-4xl leading-none tracking-tight">{m.name}</h1>
+    <PublicShell nav={false}>
+      {err && <Notice tone="danger" className="mt-4">{err}</Notice>}
+      {!m && !err && <Loading><Skeleton className="mt-2 h-72 !rounded-3xl" /></Loading>}
+      {m && (
+        <div style={{ ['--brand' as string]: m.primaryColor, ['--accent' as string]: m.accentColor }}>
+          <section className="rise relative isolate overflow-hidden rounded-[26px] bg-brand p-6 text-white shadow-lift sm:p-8" style={{ background: `linear-gradient(145deg, color-mix(in srgb, ${m.primaryColor} 88%, white), ${m.primaryColor} 40%, color-mix(in srgb, ${m.primaryColor} 60%, black))` }}>
+            <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 opacity-[.14]" style={{ backgroundImage: 'repeating-radial-gradient(circle at 100% 0%, transparent 0 11px, rgba(255,255,255,.9) 11px 12px)' }} />
+            <div className="flex items-center gap-3">
+              {m.logoUrl
+                // eslint-disable-next-line @next/next/no-img-element
+                ? <img src={m.logoUrl} alt="" width={56} height={56} className="h-14 w-14 rounded-2xl bg-white object-cover p-0.5" />
+                : <span aria-hidden className="grid h-14 w-14 place-items-center rounded-2xl bg-white/15 font-display text-2xl font-bold ring-1 ring-inset ring-white/25">{m.name[0]}</span>}
+              <h1 className="font-display text-3xl font-extrabold leading-tight sm:text-4xl">{m.name}</h1>
+            </div>
+            <p className="mt-7 text-xs font-semibold uppercase tracking-[.14em] text-white/70">Programme de fidélité</p>
+            <p className="mt-1 font-display text-2xl font-bold leading-snug">{m.offerText}</p>
+            {m.rewardLabel && <p className="mt-3 flex items-center gap-2 text-white/85"><Gift aria-hidden className="h-4 w-4" />{m.threshold} achats validés = {m.rewardLabel}.</p>}
+          </section>
+
+          {NOTICE[m.status] && <Notice tone="warn" className="mt-4">{NOTICE[m.status]}</Notice>}
+
+          <div className="rise rise-2 mt-5 grid gap-3 sm:grid-cols-2">
+            <Link aria-disabled={!m.joinOpen} className={`btn btn-primary btn-lg ${m.joinOpen ? '' : 'pointer-events-none opacity-50'}`}
+                  href={`/connexion?slug=${m.slug}&mode=create`} tabIndex={m.joinOpen ? 0 : -1}><UserPlus aria-hidden className="h-5 w-5" />Créer ma carte</Link>
+            <Link className="btn btn-ghost btn-lg" href={`/connexion?slug=${m.slug}&mode=recover`}>Retrouver ma carte</Link>
+          </div>
+          <p className="mt-3 text-sm text-muted">Scanner l’affiche n’ajoute aucun tampon : votre carte démarre à zéro. Un e-mail vérifié suffit, sans mot de passe.</p>
+
+          <section className="panel mt-6" aria-labelledby="cond">
+            <h2 id="cond" className="flex items-center gap-2 font-display text-lg font-bold"><ScrollText aria-hidden className="h-[18px] w-[18px] text-gray" />Conditions du programme</h2>
+            <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-muted">{m.termsText}</p>
+            <p className="mt-3 text-sm text-muted">
+              Avant de vous inscrire, lisez la <Link className="font-semibold text-brand underline underline-offset-4" href="/confidentialite">notice de confidentialité</Link>.
+            </p>
+          </section>
         </div>
-        <p className="mt-7 text-xs font-bold uppercase tracking-[.18em] text-white/70">Programme de fidélité</p>
-        <p className="mt-1 font-display text-2xl leading-snug">{m.offerText}</p>
-        {m.rewardLabel && <p className="mt-3 text-white/80">{m.threshold} achats validés = {m.rewardLabel}.</p>}
-      </section>
-
-      {NOTICE[m.status] && <p role="status" className="panel mt-4 border-accent/50 text-sm text-ink">{NOTICE[m.status]}</p>}
-
-      <div className="rise rise-2 mt-5 grid gap-3">
-        <Link aria-disabled={!m.joinOpen} className={`btn btn-primary ${m.joinOpen ? '' : 'pointer-events-none opacity-50'}`}
-              href={`/connexion?slug=${m.slug}&mode=create`} tabIndex={m.joinOpen ? 0 : -1}>Créer ma carte</Link>
-        <Link className="btn btn-ghost" href={`/connexion?slug=${m.slug}&mode=recover`}>Retrouver ma carte</Link>
-      </div>
-      <p className="mt-3 text-sm text-muted">Scanner l’affiche n’ajoute aucun tampon : votre carte démarre à zéro. Un e-mail vérifié suffit, sans mot de passe.</p>
-
-      <section className="panel mt-6" aria-labelledby="cond">
-        <h2 id="cond" className="font-display text-xl">Conditions du programme</h2>
-        <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-muted">{m.termsText}</p>
-        <p className="mt-3 text-sm text-muted">
-          Avant de vous inscrire, lisez la <Link className="font-semibold underline underline-offset-4" href="/confidentialite">notice de confidentialité</Link>.
-        </p>
-      </section>
-    </main>
+      )}
+    </PublicShell>
   );
 }

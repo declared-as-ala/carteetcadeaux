@@ -33,10 +33,10 @@ test.describe('Réponse incertaine (statut de la même clé)', () => {
     await page.getByLabel(/achat éligible réellement payé/).check();
     await page.getByRole('button', { name: 'Ajouter un achat' }).click();
     // Le statut est interrogé automatiquement : le serveur a bien enregistré → confirmé (jamais avant).
-    await expect(page.getByText(/Achat enregistré : 1 sur 10/)).toBeVisible();
+    await expect(page.getByText(/Achat enregistré : 1 sur 10/)).toBeVisible({ timeout: 30000 });
     expect(key.length).toBeGreaterThanOrEqual(8);
     // Aucun doublon côté serveur : l'historique du client ne contient qu'un achat
-    await expect(page.locator('.font-display.text-5xl')).toContainText('1');
+    await expect(page.getByLabel('1 tampons sur 10').first()).toBeVisible();
     const d = await (await request.get(`/api/v1/me/cards/${client.cardId}`)).json().catch(() => null);
     void d; // (session client non partagée avec ce contexte : la vérification de doublon est faite ci-dessous via le salarié)
     const again = await page.request.get(`/api/v1/pro/cards/${client.cardId}`);

@@ -390,3 +390,28 @@ describe('Upload de logo sécurisé', () => {
     expect((await http().get('/v1/public/merchants/logo-shop/logo')).status).toBe(404);
   });
 });
+
+describe('Dashboard gérant : série quotidienne et clients', () => {
+  let w: World;
+  beforeEach(async () => { w = await world(); });
+  it('série quotidienne cohérente avec les achats, limitée au commerce, période bornée', async () => {
+    const a = await joinCard('d1@c.test', w.A.slug, 'Dora'); const b = await joinCard('d2@c.test', w.B.slug, 'Boris');
+    for (let i = 0; i < 3; i++) await buy(w.staffA, a.card.id).expect(200);
+    await buy(w.staffB, b.card.id).expect(200);
+    const d = await api(w.managerA, 'get', '/v1/manager/stats/daily').expect(200);
+    expect(d.body.at(-1)).toMatchObject({ purchases: 3, signups: 1 });
+    expect(d.body.reduce((s: number, r: { purchases: number }) => s + r.purchases, 0)).toBe(3);
+    expect((await api(w.managerA, 'get', '/v1/manager/stats/daily?from=2020-01-01&to=2026-01-01')).status).toBe(400);
+    expect((await api(w.staffA, 'get', '/v1/manager/stats/daily')).status).toBe(403);
+  });
+  it('liste clients : sans e-mail, isolée, recherche par prénom', async () => {
+    await joinCard('cust-a@c.test', w.A.slug, 'Camille'); await joinCard('cust-b@c.test', w.B.slug, 'Zoé');
+    const r = await api(w.managerA, 'get', '/v1/manager/customers').expect(200);
+    expect(r.body).toHaveLength(1);
+    expect(JSON.stringify(r.body)).not.toMatch(/@|Zoé/);
+    expect(r.body[0]).toMatchObject({ firstName: 'Camille', stampCount: 0, rewardsAvailable: 0 });
+    expect((await api(w.managerA, 'get', '/v1/manager/customers?q=cam')).body).toHaveLength(1);
+    expect((await api(w.managerA, 'get', '/v1/manager/customers?q=zzz')).body).toHaveLength(0);
+    expect((await api(w.staffA, 'get', '/v1/manager/customers')).status).toBe(403);
+  });
+});

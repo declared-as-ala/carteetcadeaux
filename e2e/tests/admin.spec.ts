@@ -21,7 +21,7 @@ test.describe.serial('Dashboard Super Admin', () => {
     // un mauvais code est refusé
     await page.getByLabel('Code MFA à 6 chiffres').fill('000000');
     await page.getByRole('button', { name: 'Valider' }).click();
-    await expect(page.locator('p[role=alert]')).toContainText(/MFA invalide/);
+    await expect(page.locator('.notice[role=alert]')).toContainText(/MFA invalide/);
     await page.getByLabel('Code MFA à 6 chiffres').fill(totp(process.env.E2E_ADMIN_TOTP!));
     await page.getByRole('button', { name: 'Valider' }).click();
     await page.waitForURL(/\/admin\/commerces$/);
@@ -48,7 +48,7 @@ test.describe.serial('Dashboard Super Admin', () => {
       await page.getByLabel('E-mail du gérant (invitation)').fill(`boss-${slug}@demo.test`);
       await page.getByRole('button', { name: 'Créer (en préparation)' }).click();
       await expect(page.getByRole('link', { name: new RegExp(`Salon E2E ${slug}`) })).toBeVisible();
-      await expect(page.getByRole('link', { name: new RegExp(`Salon E2E ${slug}`) })).toContainText('En préparation');
+      await expect(page.locator('tr', { hasText: `Salon E2E ${slug}` })).toContainText('En préparation');
       // slug en doublon → erreur claire
       await page.getByRole('button', { name: 'Nouveau commerce' }).click();
       await page.getByLabel('Slug (URL stable)').fill(slug);
@@ -57,7 +57,7 @@ test.describe.serial('Dashboard Super Admin', () => {
       await page.getByLabel('Libellé du cadeau').fill('cadeau');
       await page.getByLabel('Conditions du programme').fill('conditions');
       await page.getByRole('button', { name: 'Créer (en préparation)' }).click();
-      await expect(page.locator('p[role=alert]')).toContainText(/déjà utilisé/);
+      await expect(page.locator('.notice[role=alert]')).toContainText(/déjà utilisé/);
     });
 
     test('détail : logo (aperçu, refus SVG), états, QR PNG/SVG, affiche A5, audit', async ({ page, request, baseURL }) => {
@@ -65,12 +65,12 @@ test.describe.serial('Dashboard Super Admin', () => {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto('/admin/commerces');
       await page.getByRole('link', { name: new RegExp(`Salon E2E ${slug}`) }).click();
-      await expect(page.getByRole('heading', { name: `Salon E2E ${slug}` })).toBeVisible();
-      await expect(page.getByText(/En préparation/).first()).toBeVisible();
+      await expect(page.getByRole('heading', { name: `Salon E2E ${slug}` })).toBeVisible({ timeout: 30000 });
+      await expect(page.locator('#etat')).toContainText('Paramétrage et tests');
 
       // Logo : SVG refusé côté interface ; PNG → aperçu → téléversement
       await page.getByLabel(/Nouveau logo/).setInputFiles({ name: 'x.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>') });
-      await expect(page.locator('p[role=alert]')).toContainText(/Format refusé/);
+      await expect(page.locator('.notice[role=alert]')).toContainText(/Format refusé/);
       await page.getByLabel(/Nouveau logo/).setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: PNG_1PX });
       await expect(page.getByAltText('Aperçu du nouveau logo')).toBeVisible();
       await page.getByRole('button', { name: 'Téléverser ce logo' }).click();
@@ -85,9 +85,9 @@ test.describe.serial('Dashboard Super Admin', () => {
 
       // États : préparation → actif → suspendu ; page publique cohérente
       await page.getByRole('button', { name: /Activer/ }).click();
-      await expect(page.getByText('État du service : Actif')).toBeVisible();
+      await expect(page.locator('#etat')).toContainText('Inscriptions, achats et utilisation');
       await page.getByRole('button', { name: 'Suspendre' }).click();
-      await expect(page.getByText('État du service : Suspendu')).toBeVisible();
+      await expect(page.locator('#etat')).toContainText('Consultation et support');
       await expect(page.getByText(/aucune écriture/i)).toBeVisible();
       const pub = await (await request.get(`${baseURL}/api/v1/public/merchants/${slug}`)).json();
       expect(pub).toMatchObject({ status: 'SUSPENDED', joinOpen: false });

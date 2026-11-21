@@ -53,10 +53,12 @@ test.describe.serial('Parcours complet Café Jasmin', () => {
     // T07 : double clic rapide = un seul tampon.
     await add.dblclick();
     await expect(staff.getByText(/Achat enregistré : 1 sur 10/)).toBeVisible();
-    await expect(staff.locator('.font-display.text-5xl')).toContainText('1');
+    await expect(staff.getByLabel('1 tampons sur 10').first()).toBeVisible();
   });
 
   test('T13 hors connexion : aucune validation annoncée', async () => {
+    const again = staff.getByRole('button', { name: 'Ajouter un autre achat sur cette carte' });
+    if (await again.count()) await again.click();
     await staff.getByLabel(/achat éligible réellement payé/).check();
     await staffCtx.setOffline(true);
     await expect(staff.getByText(/Hors connexion/)).toBeVisible();
@@ -67,6 +69,8 @@ test.describe.serial('Parcours complet Café Jasmin', () => {
 
   test('10 achats puis cadeau utilisé une seule fois ; la carte du client se met à jour', async ({ page }) => {
     for (let i = 0; i < 9; i++) {
+      const again = staff.getByRole('button', { name: 'Ajouter un autre achat sur cette carte' });
+      if (await again.count()) await again.click();
       const cb = staff.getByLabel(/achat éligible réellement payé/);
       if (!(await cb.isChecked())) await cb.check();
       await staff.getByRole('button', { name: 'Ajouter un achat' }).click();

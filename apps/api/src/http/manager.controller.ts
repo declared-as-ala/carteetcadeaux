@@ -140,6 +140,46 @@ export class ManagerController {
     };
   }
 
+  /** Serie quotidienne (jours dans le fuseau du commerce, periode <= 366 jours) pour le graphique du tableau de bord. */
+  @Get('stats/daily')
+  @Access('manager')
+  async daily(@CurrentCtx() ctx: Ctx, @Query() q: unknown) {
+    const { from, to, tz } = await this.bounds(ctx, q);
+    if ((Date.parse(to) - Date.parse(from)) / 86400000 > 366) throw E.invalid('Période trop longue (366 jours maximum).');
+    const m = ctx.merchantId!;
+    const rows = await this.prisma.$queryRaw<{ day: string; purchases: bigint; signups: bigint; earned: bigint; redeemed: bigint }[]>`
+      SELECT to_char(d, 'YYYY-MM-DD') AS day,
+        (SELECT count(*) FROM loyalty_operations o WHERE o.merchant_id = ${m}::uuid AND o.type = 'PURCHASE' AND (o.created_at AT TIME ZONE ${tz})::date = d::date
+           AND NOT EXISTS (SELECT 1 FROM loyalty_operations r WHERE r.reverses_operation_id = o.id)) AS purchases,
+        (SELECT count(*) FROM loyalty_cards c WHERE c.merchant_id = ${m}::uuid AND (c.created_at AT TIME ZONE ${tz})::date = d::date) AS signups,
+        (SELECT count(*) FROM rewards w WHERE w.merchant_id = ${m}::uuid AND w.status <> 'CANCELLED' AND (w.created_at AT TIME ZONE ${tz})::date = d::date) AS earned,
+        (SELECT count(*) FROM rewards w WHERE w.merchant_id = ${m}::uuid AND w.status = 'REDEEMED' AND (w.redeemed_at AT TIME ZONE ${tz})::date = d::date) AS redeemed
+      FROM generate_series(${from}::date, ${to}::date, interval '1 day') AS d
+      ORDER BY d`;
+    return rows.map((r) => ({ day: r.day, purchases: Number(r.purchases), signups: Number(r.signups), rewardsEarned: Number(r.earned), rewardsRedeemed: Number(r.redeemed) }));
+  }
+
+  /** Clients du SEUL commerce (prenom, solde, dernier passage) : jamais d e-mail dans cette vue. */
+  @Get('customers')
+  @Access('manager')
+  async customers(@CurrentCtx() ctx: Ctx, @Query('q') q?: string, @Query('limit') limit?: string) {
+    const take = Math.min(Math.max(parseInt(limit ?? '100', 10) || 100, 1), 200);
+    const term = (q ?? '').trim().slice(0, 60);
+    const rows = await this.prisma.$queryRaw<{ id: string; first_name: string | null; stamp_count: number; created_at: Date; last_at: Date | null; avail: bigint; total_purchases: bigint }[]>`
+      SELECT c.id, u.first_name, c.stamp_count, c.created_at,
+        (SELECT max(o.created_at) FROM loyalty_operations o WHERE o.card_id = c.id) AS last_at,
+        (SELECT count(*) FROM rewards r WHERE r.card_id = c.id AND r.status = 'AVAILABLE') AS avail,
+        (SELECT count(*) FROM loyalty_operations o WHERE o.card_id = c.id AND o.type = 'PURCHASE'
+           AND NOT EXISTS (SELECT 1 FROM loyalty_operations r2 WHERE r2.reverses_operation_id = o.id)) AS total_purchases
+      FROM loyalty_cards c JOIN users u ON u.id = c.user_id
+      WHERE c.merchant_id = ${ctx.merchantId!}::uuid AND (${term} = '' OR u.first_name ILIKE '%' || ${term} || '%')
+      ORDER BY last_at DESC NULLS LAST, c.created_at DESC LIMIT ${take}`;
+    return rows.map((r) => ({
+      cardRef: r.id.slice(-8), firstName: r.first_name, stampCount: r.stamp_count, rewardsAvailable: Number(r.avail),
+      purchases: Number(r.total_purchases), joinedAt: r.created_at, lastActivityAt: r.last_at,
+    }));
+  }
+
   @Get('operations')
   @Access('manager')
   async operations(@CurrentCtx() ctx: Ctx, @Query('limit') limit?: string) {

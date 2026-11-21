@@ -5,8 +5,8 @@
   "start_url": "/mes-cartes",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f6f0e2",
-  "theme_color": "#0f4c3a",
+  "background_color": "#f4f7fb",
+  "theme_color": "#0b2545",
   "lang": "fr",
   "icons": [
     { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
