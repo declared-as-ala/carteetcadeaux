@@ -1,0 +1,5 @@
+# Remplacer par le domaine reel (choix d'Art Vision, non fige).
+{$SITE_DOMAIN:localhost} {
+	encode gzip
+	reverse_proxy web:3000
+}

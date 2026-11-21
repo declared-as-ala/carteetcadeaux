@@ -1,0 +1,23 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: av, POSTGRES_PASSWORD: av_dev_password, POSTGRES_DB: av_test }
+        ports: ["5461:5432"]
+        options: >-
+          --health-cmd "pg_isready -U av" --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: pnpm install --no-frozen-lockfile
+      - run: pnpm --filter @av/api exec prisma generate
+        env: { DATABASE_URL: "postgresql://av:av_dev_password@localhost:5461/av_test" }
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm --filter @av/web build

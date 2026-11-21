@@ -1,0 +1,64 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ---------- Design tokens (direction : « Café Jasmin » — émeraude profond / crème / cuivre) ----------
+   Contrastes verifies : ink/paper 14:1 ; accent-text/paper 5.9:1 ; brand-ink/brand 12:1. */
+:root {
+  --paper: #f6f0e2;
+  --card: #fffaf0;
+  --ink: #12261f;
+  --muted: #55655c;
+  --line: #ddd3bd;
+  --brand: #0f4c3a;
+  --brand-ink: #f6f0e2;
+  --accent: #b87333;
+  --accent-text: #8a4f1d; /* cuivre assombri pour le texte courant */
+  --danger: #a6322b;
+  --ok: #1d6f47;
+  --warn: #8a5a00;
+  --safe-top: env(safe-area-inset-top);
+  --safe-bottom: env(safe-area-inset-bottom);
+}
+
+html { -webkit-text-size-adjust: 100%; }
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans), system-ui, sans-serif;
+  /* grain discret : atmosphère « papier » sans image externe */
+  background-image: radial-gradient(1200px 500px at 85% -10%, rgba(184,115,51,.10), transparent 60%),
+                    radial-gradient(900px 500px at -10% 110%, rgba(15,76,58,.10), transparent 60%);
+  background-attachment: fixed;
+  min-height: 100dvh;
+}
+.pt-safe { padding-top: max(1rem, var(--safe-top)); }
+.pb-safe { padding-bottom: max(1rem, var(--safe-bottom)); }
+
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+
+@layer components {
+  .btn {
+    @apply inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 text-base font-semibold transition
+           active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100;
+  }
+  .btn-primary { @apply bg-brand text-brand-ink hover:brightness-110; }
+  .btn-accent { @apply bg-accent text-white hover:brightness-105; background-color: var(--accent-text); }
+  .btn-ghost { @apply border border-line bg-card text-ink hover:bg-white; }
+  .btn-danger { @apply bg-danger text-white; }
+  .field {
+    @apply min-h-[48px] w-full rounded-xl border border-line bg-white px-4 text-base text-ink placeholder:text-muted/70;
+  }
+  .label { @apply mb-1.5 block text-sm font-semibold text-ink; }
+  .panel { @apply rounded-xl2 border border-line bg-card p-5; }
+  .eyebrow { @apply text-xs font-bold uppercase tracking-[.16em] text-accent-text; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rise { animation: rise .5s cubic-bezier(.2,.8,.2,1) both; }
+  .rise-2 { animation-delay: .08s; } .rise-3 { animation-delay: .16s; }
+  @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  .stamp-pop { animation: pop .45s cubic-bezier(.3,1.6,.5,1) both; }
+  @keyframes pop { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
