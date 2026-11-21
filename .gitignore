@@ -8,3 +8,5 @@ coverage
 *.log
 .dev-mails
 .pgdata
+e2e/test-results
+playwright-report
