@@ -1,23 +1,21 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { SessionKind } from '@prisma/client';
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { AppConfig } from '../config';
-import { AppError, E } from '../common/errors';
-import {
-  generateOtp, generateTotpSecret, hmac, normalizeEmail, randomToken, safeEqual, sha256, verifyTotp,
-} from '../common/crypto';
+import { AppError } from '../common/errors';
+import { hmac, normalizeEmail, randomToken, sha256 } from '../common/crypto';
 import { MailService } from '../common/mail.service';
 import { RateLimitService } from '../common/rate-limit.service';
 import { AuditService } from '../common/audit.service';
 import { PrismaService } from '../prisma.service';
+import { PRIVILEGED_MIN_LEN, hashPassword, passwordSchema, verifyPassword } from './password';
 
 export type Space = 'client' | 'pro' | 'admin';
 
-export const OTP_TTL_MS = 10 * 60 * 1000;
-export const OTP_MAX_ATTEMPTS = 5;
-export const OTP_RESEND_SEC = 60;
+export const MAX_FAILED_LOGINS = 5;
+export const LOCK_MINUTES = 15;
 
-const invalidCode = () => new AppError(400, 'CODE_INVALIDE', 'Code invalide ou expiré.');
+const badCredentials = () => new AppError(401, 'IDENTIFIANTS_INVALIDES', 'E-mail ou mot de passe incorrect.');
+const badToken = () => new AppError(400, 'LIEN_INVALIDE', 'Ce lien est invalide ou a expiré. Demandez-en un nouveau.');
 
 @Injectable()
 export class AuthService {
@@ -32,113 +30,174 @@ export class AuthService {
   private ipBucketId(ip: string) { return hmac(this.cfg.appSecret, `ip:${ip}`).slice(0, 24); }
   private emailBucketId(e: string) { return hmac(this.cfg.appSecret, `em:${e}`).slice(0, 24); }
 
-  /** Demande d'un OTP. Reponse neutre : ne revele jamais l'existence d'un compte. */
-  async requestOtp(rawEmail: string, ip: string): Promise<void> {
-    const email = normalizeEmail(rawEmail);
-    const eb = this.emailBucketId(email);
-    const ib = this.ipBucketId(ip);
-    // Delai minimal de 60 s avant renvoi (par e-mail).
-    const last = await this.prisma.otpChallenge.findFirst({ where: { normalizedEmail: email }, orderBy: { createdAt: 'desc' } });
-    if (last && Date.now() - last.createdAt.getTime() < OTP_RESEND_SEC * 1000) {
-      throw E.rateLimited(OTP_RESEND_SEC - Math.floor((Date.now() - last.createdAt.getTime()) / 1000));
+  /** Valide la politique de mot de passe (12 caracteres minimum pour les comptes a privileges). */
+  checkPolicy(password: string, privileged: boolean, email?: string) {
+    const r = passwordSchema(privileged ? PRIVILEGED_MIN_LEN : 10).safeParse(password);
+    if (!r.success) throw new AppError(400, 'MOT_DE_PASSE_FAIBLE', r.error.issues[0].message);
+    if (email && password.toLowerCase().includes(email.split('@')[0].toLowerCase()) && email.split('@')[0].length >= 4) {
+      throw new AppError(400, 'MOT_DE_PASSE_FAIBLE', 'Le mot de passe ne doit pas contenir votre identifiant e-mail.');
     }
-    await this.limits.hit(`otp-req:email:${eb}`, 5, 3600); // 5 demandes / heure / e-mail
-    await this.limits.hit(`otp-req:ip:${ib}`, 20, 3600); // 20 demandes / heure / origine
-
-    const code = generateOtp();
-    await this.prisma.$transaction([
-      // Invalide les anciens codes.
-      this.prisma.otpChallenge.updateMany({
-        where: { normalizedEmail: email, consumedAt: null, invalidatedAt: null }, data: { invalidatedAt: new Date() },
-      }),
-      this.prisma.otpChallenge.create({
-        data: {
-          normalizedEmail: email, codeHash: hmac(this.cfg.appSecret, `otp:${email}:${code}`),
-          expiresAt: new Date(Date.now() + OTP_TTL_MS), ipHash: ib,
-        },
-      }),
-    ]);
-    await this.mail.send({
-      to: email,
-      subject: 'Votre code de connexion',
-      text: `Votre code de vérification : ${code}\nIl est valable 10 minutes et ne peut être utilisé qu’une seule fois.\nSi vous n’êtes pas à l’origine de cette demande, ignorez ce message.`,
-    });
   }
 
-  /** Verifie l'OTP (5 essais, 10 min, usage unique) puis ouvre une session pour l'espace demande. */
-  async verifyOtp(rawEmail: string, code: string, space: Space, firstName: string | undefined, ip: string, userAgent?: string) {
+  // ---------------------------------------------------------------- inscription client
+  async register(rawEmail: string, password: string, firstName: string | undefined, ip: string, userAgent?: string) {
     const email = normalizeEmail(rawEmail);
-    await this.limits.hit(`otp-verify:ip:${this.ipBucketId(ip)}`, 30, 600);
-    await this.limits.hit(`otp-verify:email:${this.emailBucketId(email)}`, 20, 3600);
+    await this.limits.hit(`register:ip:${this.ipBucketId(ip)}`, 10, 3600);
+    this.checkPolicy(password, false, email);
+    const exists = await this.prisma.user.findUnique({ where: { normalizedEmail: email } });
+    if (exists) throw new AppError(409, 'COMPTE_EXISTANT', 'Un compte existe déjà avec cette adresse. Connectez-vous, ou utilisez « Mot de passe oublié ».');
+    const user = await this.prisma.user.create({
+      data: { email: rawEmail.trim(), normalizedEmail: email, firstName: firstName?.trim() || null, passwordHash: await hashPassword(password), passwordSetAt: new Date() },
+    });
+    await this.audit.log({ actorUserId: user.id, action: 'auth.registered' });
+    return this.openSession(user.id, 'CLIENT', undefined, userAgent);
+  }
 
-    // DEV UNIQUEMENT (DEV_AUTH_BYPASS=true et NODE_ENV=development) : 123456 tient lieu d OTP.
-    if (!(this.cfg.devAuthBypass && code === '123456')) {
-      const ch = await this.prisma.otpChallenge.findFirst({
-        where: { normalizedEmail: email, consumedAt: null, invalidatedAt: null, expiresAt: { gt: new Date() } },
-        orderBy: { createdAt: 'desc' },
-      });
-      if (!ch) throw invalidCode();
-      // Incrementation atomique des essais : au-dela de 5, le code est inutilisable.
-      const inc = await this.prisma.otpChallenge.updateMany({
-        where: { id: ch.id, consumedAt: null, attempts: { lt: OTP_MAX_ATTEMPTS } }, data: { attempts: { increment: 1 } },
-      });
-      if (inc.count !== 1) throw invalidCode();
-      if (!safeEqual(ch.codeHash, hmac(this.cfg.appSecret, `otp:${email}:${code}`))) throw invalidCode();
-      // Usage unique, y compris sous concurrence.
-      const used = await this.prisma.otpChallenge.updateMany({ where: { id: ch.id, consumedAt: null }, data: { consumedAt: new Date() } });
-      if (used.count !== 1) throw invalidCode();
-    }
+  // ---------------------------------------------------------------- connexion
+  async login(rawEmail: string, password: string, space: Space, ip: string, userAgent?: string) {
+    const email = normalizeEmail(rawEmail);
+    await this.limits.hit(`login:ip:${this.ipBucketId(ip)}`, 40, 600);       // 40 essais / 10 min / origine
+    await this.limits.hit(`login:email:${this.emailBucketId(email)}`, 12, 900); // 12 essais / 15 min / e-mail (existant ou non)
 
-    let user = await this.prisma.user.findUnique({ where: { normalizedEmail: email } });
-    if (user && user.status !== 'ACTIVE') throw E.forbidden('Ce compte est fermé.');
+    const user = await this.prisma.user.findUnique({ where: { normalizedEmail: email } });
+    const locked = !!user?.lockedUntil && user.lockedUntil > new Date();
+    // Verification a temps constant, y compris compte inconnu, sans mot de passe ou verrouille.
+    const ok = await verifyPassword(user && !locked ? user.passwordHash : null, password);
 
-    if (space === 'client') {
-      if (!user) {
-        user = await this.prisma.user.upsert({
-          where: { normalizedEmail: email }, update: {},
-          create: { email: rawEmail.trim(), normalizedEmail: email, firstName: firstName?.trim() || null, emailVerifiedAt: new Date() },
-        });
-      } else if (!user.emailVerifiedAt || (!user.firstName && firstName)) {
-        user = await this.prisma.user.update({
+    if (!user || !ok || user.status !== 'ACTIVE') {
+      if (user && !locked) {
+        const fails = user.failedLoginCount + 1;
+        await this.prisma.user.update({
           where: { id: user.id },
-          data: { emailVerifiedAt: user.emailVerifiedAt ?? new Date(), firstName: user.firstName ?? (firstName?.trim() || null) },
+          data: { failedLoginCount: fails, ...(fails >= MAX_FAILED_LOGINS ? { lockedUntil: new Date(Date.now() + LOCK_MINUTES * 60_000), failedLoginCount: 0 } : {}) },
         });
+        await this.audit.log({ actorUserId: user.id, action: fails >= MAX_FAILED_LOGINS ? 'auth.account_locked' : 'auth.login_failed', metadata: { space } });
+        // Compte migre sans mot de passe : envoie discretement un lien de definition (reponse inchangee).
+        if (!user.passwordHash) await this.sendPasswordLink(user.id, user.email, 'SETUP', ip).catch(() => undefined);
+      } else if (!user) {
+        await this.audit.log({ action: 'auth.login_failed', metadata: { space, unknownAccount: true, ipHash: this.ipBucketId(ip) } });
       }
-      return this.openSession(user.id, 'CLIENT', undefined, userAgent);
+      throw badCredentials();
     }
 
+    // Authentification reussie : remise a zero du compteur, puis controle d'acces a l'espace demande.
+    if (user.failedLoginCount || user.lockedUntil) await this.prisma.user.update({ where: { id: user.id }, data: { failedLoginCount: 0, lockedUntil: null } });
+
+    if (space === 'admin') {
+      if (!user.isPlatformAdmin) { await this.audit.log({ actorUserId: user.id, action: 'auth.admin_denied' }); throw new AppError(403, 'PAS_ACCES_ADMIN', 'Accès administrateur refusé.'); }
+      const s = await this.openSession(user.id, 'ADMIN', undefined, userAgent);
+      await this.audit.log({ actorUserId: user.id, action: 'auth.admin_login' });
+      return { ...s, mustChangePassword: user.mustChangePassword };
+    }
     if (space === 'pro') {
-      if (!user) {
-        user = await this.prisma.user.upsert({
-          where: { normalizedEmail: email }, update: {},
-          create: { email: rawEmail.trim(), normalizedEmail: email, emailVerifiedAt: new Date() },
-        });
-      }
-      // Seule une invitation active (nominative) confere un role professionnel.
-      const invites = await this.prisma.invitation.findMany({ where: { normalizedEmail: email, status: 'PENDING' } });
-      for (const inv of invites) {
-        await this.prisma.$transaction(async (tx) => {
-          const claimed = await tx.invitation.updateMany({ where: { id: inv.id, status: 'PENDING' }, data: { status: 'ACCEPTED', acceptedAt: new Date() } });
-          if (claimed.count !== 1) return;
-          await tx.membership.upsert({
-            where: { merchantId_userId: { merchantId: inv.merchantId, userId: user!.id } },
-            update: { role: inv.role, status: 'ACTIVE', revokedAt: null, revokedBy: null },
-            create: { merchantId: inv.merchantId, userId: user!.id, role: inv.role },
-          });
-          await this.audit.log({ actorUserId: user!.id, merchantId: inv.merchantId, action: 'invitation.accepted', targetType: 'invitation', targetId: inv.id }, tx);
-        });
-      }
+      // Une invitation en attente n'est acceptee ici que si l'e-mail a deja ete verifie (lien recu) ; sinon via le lien d'invitation.
+      if (user.emailVerifiedAt) await this.acceptInvitations(user.id, email);
       const memberships = await this.prisma.membership.findMany({ where: { userId: user.id, status: 'ACTIVE' }, orderBy: { createdAt: 'asc' } });
       if (!memberships.length) throw new AppError(403, 'PAS_ACCES_PRO', 'Aucun accès professionnel actif pour cette adresse.');
-      return this.openSession(user.id, 'PRO', memberships[0].merchantId, userAgent);
+      const s = await this.openSession(user.id, 'PRO', memberships[0].merchantId, userAgent);
+      await this.audit.log({ actorUserId: user.id, merchantId: memberships[0].merchantId, action: 'auth.pro_login' });
+      return { ...s, mustChangePassword: user.mustChangePassword };
     }
-
-    // admin
-    if (!user || !user.isPlatformAdmin) throw new AppError(403, 'PAS_ACCES_ADMIN', 'Accès administrateur refusé.');
-    const s = await this.openSession(user.id, 'ADMIN', undefined, userAgent);
-    return { ...s, mfa: { enrolled: this.cfg.devAuthBypass || !!user.totpConfirmedAt } };
+    const s = await this.openSession(user.id, 'CLIENT', undefined, userAgent);
+    return { ...s, mustChangePassword: user.mustChangePassword };
   }
 
+  private async acceptInvitations(userId: string, email: string) {
+    const invites = await this.prisma.invitation.findMany({ where: { normalizedEmail: email, status: 'PENDING' } });
+    for (const inv of invites) {
+      await this.prisma.$transaction(async (tx) => {
+        const claimed = await tx.invitation.updateMany({ where: { id: inv.id, status: 'PENDING' }, data: { status: 'ACCEPTED', acceptedAt: new Date() } });
+        if (claimed.count !== 1) return;
+        await tx.membership.upsert({
+          where: { merchantId_userId: { merchantId: inv.merchantId, userId } },
+          update: { role: inv.role, status: 'ACTIVE', revokedAt: null, revokedBy: null },
+          create: { merchantId: inv.merchantId, userId, role: inv.role },
+        });
+        await this.audit.log({ actorUserId: userId, merchantId: inv.merchantId, action: 'invitation.accepted', targetType: 'invitation', targetId: inv.id }, tx);
+      });
+    }
+  }
+
+  // ---------------------------------------------------------------- liens a usage unique (reinitialisation / definition)
+  /** Cree un lien a usage unique ; seul le hash SHA-256 est stocke. Le jeton n'est ni journalise ni renvoye par l'API. */
+  private async sendPasswordLink(userId: string, to: string, purpose: 'RESET' | 'SETUP', _ip?: string, context?: { merchantName?: string; role?: string }) {
+    const token = randomToken(32);
+    const ttl = this.cfg.passwordTokenTtlMin[purpose];
+    await this.prisma.$transaction([
+      this.prisma.passwordToken.updateMany({ where: { userId, usedAt: null }, data: { usedAt: new Date() } }), // un seul lien valide a la fois
+      this.prisma.passwordToken.create({ data: { userId, purpose, tokenHash: sha256(token), expiresAt: new Date(Date.now() + ttl * 60_000) } }),
+    ]);
+    const url = `${this.cfg.publicBaseUrl}/reinitialiser?token=${token}${purpose === 'SETUP' ? '&setup=1' : ''}`;
+    const validity = ttl >= 1440 ? `${Math.round(ttl / 1440)} jours` : ttl >= 60 ? `${Math.round(ttl / 60)} heures` : `${ttl} minutes`;
+    const text = purpose === 'RESET'
+      ? `Vous avez demandé à réinitialiser votre mot de passe Carte Fidélité.\n\nChoisissez un nouveau mot de passe : ${url}\n\nCe lien est valable ${validity} et ne peut être utilisé qu’une seule fois. Si vous n’êtes pas à l’origine de cette demande, ignorez ce message : votre mot de passe actuel reste valable.`
+      : `${context?.merchantName ? `Vous avez été invité(e) à rejoindre ${context.merchantName} (${context.role === 'MANAGER' ? 'gérant' : 'salarié'}) sur Carte Fidélité.\n\n` : 'Bienvenue sur Carte Fidélité.\n\n'}Définissez votre mot de passe : ${url}\n\nCe lien est valable ${validity} et ne peut être utilisé qu’une seule fois.`;
+    await this.mail.send({ to, subject: purpose === 'RESET' ? 'Réinitialisation de votre mot de passe' : 'Définissez votre mot de passe', text });
+  }
+
+  /** « Mot de passe oublie » : reponse toujours neutre. */
+  async forgotPassword(rawEmail: string, ip: string) {
+    const email = normalizeEmail(rawEmail);
+    await this.limits.hit(`forgot:email:${this.emailBucketId(email)}`, 5, 3600);
+    await this.limits.hit(`forgot:ip:${this.ipBucketId(ip)}`, 20, 3600);
+    const user = await this.prisma.user.findUnique({ where: { normalizedEmail: email } });
+    if (!user || user.status !== 'ACTIVE') return;
+    await this.sendPasswordLink(user.id, user.email, user.passwordHash ? 'RESET' : 'SETUP', ip);
+    await this.audit.log({ actorUserId: user.id, action: 'auth.password_reset_requested' });
+  }
+
+  /** Utilise un lien (reinitialisation ou definition) : jeton a usage unique, atomique, ferme toutes les sessions. */
+  async consumePasswordLink(token: string, newPassword: string, ip: string) {
+    await this.limits.hit(`reset:ip:${this.ipBucketId(ip)}`, 20, 3600);
+    const tokenHash = sha256(token);
+    const row = await this.prisma.passwordToken.findUnique({ where: { tokenHash }, include: { user: true } });
+    if (!row || row.usedAt || row.expiresAt <= new Date() || row.user.status !== 'ACTIVE') throw badToken();
+    this.checkPolicy(newPassword, row.user.isPlatformAdmin, row.user.normalizedEmail);
+    const passwordHash = await hashPassword(newPassword);
+    const claimed = await this.prisma.passwordToken.updateMany({ where: { id: row.id, usedAt: null, expiresAt: { gt: new Date() } }, data: { usedAt: new Date() } });
+    if (claimed.count !== 1) throw badToken(); // usage concurrent : un seul gagnant
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: row.userId },
+        data: { passwordHash, passwordSetAt: new Date(), failedLoginCount: 0, lockedUntil: null, mustChangePassword: false, emailVerifiedAt: row.user.emailVerifiedAt ?? new Date() },
+      }),
+      this.prisma.session.updateMany({ where: { userId: row.userId, revokedAt: null }, data: { revokedAt: new Date() } }),
+      this.prisma.passwordToken.updateMany({ where: { userId: row.userId, usedAt: null }, data: { usedAt: new Date() } }),
+    ]);
+    // Le lien prouve la possession de l'e-mail : les invitations en attente peuvent etre acceptees.
+    if (row.purpose === 'SETUP') await this.acceptInvitations(row.userId, row.user.normalizedEmail);
+    await this.audit.log({ actorUserId: row.userId, action: row.purpose === 'RESET' ? 'auth.password_reset' : 'auth.password_set' });
+  }
+
+  /** Changement depuis une session : mot de passe actuel exige ; les autres sessions sont fermees. */
+  async changePassword(userId: string, sessionId: string, current: string, next: string) {
+    await this.limits.hit(`chpw:user:${userId}`, 10, 900);
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    if (!(await verifyPassword(user.passwordHash, current))) throw new AppError(400, 'MOT_DE_PASSE_ACTUEL_INCORRECT', 'Le mot de passe actuel est incorrect.');
+    this.checkPolicy(next, user.isPlatformAdmin, user.normalizedEmail);
+    await this.prisma.$transaction([
+      this.prisma.user.update({ where: { id: userId }, data: { passwordHash: await hashPassword(next), passwordSetAt: new Date(), mustChangePassword: false } }),
+      this.prisma.session.updateMany({ where: { userId, revokedAt: null, id: { not: sessionId } }, data: { revokedAt: new Date() } }),
+    ]);
+    await this.audit.log({ actorUserId: userId, action: 'auth.password_changed' });
+  }
+
+  /** Invitation : cree le compte « coquille » si besoin et envoie le lien (ou un simple rappel de connexion). */
+  async notifyInvitation(rawEmail: string, merchantName: string, role: string) {
+    const email = normalizeEmail(rawEmail);
+    let user = await this.prisma.user.findUnique({ where: { normalizedEmail: email } });
+    if (!user) user = await this.prisma.user.create({ data: { email: rawEmail.trim(), normalizedEmail: email } });
+    if (!user.passwordHash || !user.emailVerifiedAt) {
+      await this.sendPasswordLink(user.id, user.email, 'SETUP', undefined, { merchantName, role });
+    } else {
+      await this.mail.send({
+        to: user.email, subject: `Invitation : ${merchantName}`,
+        text: `Vous avez été invité(e) à rejoindre ${merchantName} (${role === 'MANAGER' ? 'gérant' : 'salarié'}) sur Carte Fidélité.\n\nConnectez-vous avec votre mot de passe habituel : ${this.cfg.publicBaseUrl}/pro/connexion`,
+      });
+    }
+  }
+
+  // ---------------------------------------------------------------- sessions
   async openSession(userId: string, kind: SessionKind, activeMerchantId?: string, userAgent?: string) {
     const token = randomToken(32);
     const csrf = randomToken(24);
@@ -166,40 +225,8 @@ export class AuthService {
     await this.prisma.session.update({ where: { id: sessionId }, data: { revokedAt: new Date() } });
   }
 
-  // ---------- MFA super admin (TOTP) ----------
-  private key() { return Buffer.from(sha256(`totp-key:${this.cfg.appSecret}`), 'hex'); }
-  private enc(plain: string): string {
-    const iv = randomBytes(12); const c = createCipheriv('aes-256-gcm', this.key(), iv);
-    const ct = Buffer.concat([c.update(plain, 'utf8'), c.final()]);
-    return [iv, c.getAuthTag(), ct].map((b) => b.toString('base64')).join('.');
-  }
-  private dec(s: string): string {
-    const [iv, tag, ct] = s.split('.').map((x) => Buffer.from(x, 'base64'));
-    const d = createDecipheriv('aes-256-gcm', this.key(), iv); d.setAuthTag(tag);
-    return Buffer.concat([d.update(ct), d.final()]).toString('utf8');
-  }
-
-  async mfaEnroll(userId: string) {
-    const u = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
-    if (u.totpConfirmedAt) throw E.forbidden('MFA déjà configuré.');
-    const secret = generateTotpSecret();
-    await this.prisma.user.update({ where: { id: userId }, data: { totpSecret: this.enc(secret) } });
-    return { secret, otpauthUrl: `otpauth://totp/ArtVision:${encodeURIComponent(u.email)}?secret=${secret}&issuer=ArtVision` };
-  }
-
-  async mfaVerify(userId: string, sessionId: string, code: string) {
-    await this.limits.hit(`mfa:${userId}`, 5, 600);
-    const u = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
-    const devOk = this.cfg.devAuthBypass && code === '123456';
-    if (!devOk && (!u.totpSecret || !verifyTotp(this.dec(u.totpSecret), code))) throw new AppError(400, 'MFA_INVALIDE', 'Code MFA invalide.');
-    if (!u.totpConfirmedAt) await this.prisma.user.update({ where: { id: userId }, data: { totpConfirmedAt: new Date() } });
-    await this.prisma.session.update({ where: { id: sessionId }, data: { mfaVerifiedAt: new Date() } });
-    await this.audit.log({ actorUserId: userId, action: 'admin.mfa_verified' });
-  }
-
-  /** Pour les tests : lit le secret TOTP en clair. */
-  async _totpSecretForTests(userId: string) {
-    const u = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
-    return u.totpSecret ? this.dec(u.totpSecret) : null;
+  /** Pour les tests : definit directement un mot de passe (sans passer par un lien). */
+  async _setPasswordForTests(userId: string, password: string) {
+    await this.prisma.user.update({ where: { id: userId }, data: { passwordHash: await hashPassword(password), passwordSetAt: new Date(), emailVerifiedAt: new Date() } });
   }
 }

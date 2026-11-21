@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { ChangePasswordForm } from '@/components/AuthForms';
 import { Notice, PageHeader, StatusBadge } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useProMe } from '@/lib/proContext';
@@ -31,6 +32,7 @@ export default function Parametres() {
           </div>
         ))}
       </dl>
+      <section className="panel mt-4" aria-labelledby="pwd"><h2 id="pwd" className="mb-3 font-display text-lg font-bold">Mon mot de passe</h2><ChangePasswordForm /></section>
       {p && (
         <section className="panel mt-4" aria-labelledby="cond">
           <h2 id="cond" className="font-display text-lg font-bold">Conditions du programme</h2>

@@ -17,27 +17,52 @@ export class AuthController {
     @Inject('CONFIG') private cfg: AppConfig,
   ) {}
 
-  @Post('auth/otp/request')
-  @HttpCode(202)
-  async request(@Body() body: unknown, @Req() req: Request) {
-    const { email } = parse(z.object({ email: z.string().email().max(254) }), body);
-    await this.auth.requestOtp(email, clientIp(req));
-    // Reponse neutre, identique que le compte existe ou non.
-    return { ok: true, message: 'Si cette adresse est valide, un code vient d’être envoyé.' };
+  private setCookie(res: Response, s: { token: string; expiresAt: Date }) {
+    res.cookie(COOKIE_NAME, s.token, { httpOnly: true, secure: this.cfg.cookieSecure, sameSite: 'lax', path: '/', expires: s.expiresAt });
   }
 
-  @Post('auth/otp/verify')
+  @Post('auth/register')
+  @HttpCode(201)
+  async register(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const b = parse(z.object({ email: z.string().email().max(254), password: z.string().max(128), firstName: z.string().trim().max(60).optional() }), body);
+    const s = await this.auth.register(b.email, b.password, b.firstName, clientIp(req), req.headers['user-agent']);
+    this.setCookie(res, s);
+    return { csrfToken: s.csrfToken, kind: s.kind };
+  }
+
+  @Post('auth/login')
   @HttpCode(200)
-  async verify(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    const b = parse(z.object({
-      email: z.string().email().max(254), code: z.string().regex(/^\d{6}$/),
-      space: z.enum(['client', 'pro', 'admin']).default('client'), firstName: z.string().trim().max(60).optional(),
-    }), body);
-    const s = await this.auth.verifyOtp(b.email, b.code, b.space, b.firstName, clientIp(req), req.headers['user-agent']);
-    res.cookie(COOKIE_NAME, s.token, {
-      httpOnly: true, secure: this.cfg.cookieSecure, sameSite: 'lax', path: '/', expires: s.expiresAt,
-    });
-    return { csrfToken: s.csrfToken, kind: s.kind, mfa: (s as { mfa?: unknown }).mfa };
+  async login(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const b = parse(z.object({ email: z.string().email().max(254), password: z.string().min(1).max(128), space: z.enum(['client', 'pro', 'admin']).default('client') }), body);
+    const s = await this.auth.login(b.email, b.password, b.space, clientIp(req), req.headers['user-agent']);
+    this.setCookie(res, s);
+    return { csrfToken: s.csrfToken, kind: s.kind, mustChangePassword: s.mustChangePassword };
+  }
+
+  @Post('auth/password/forgot')
+  @HttpCode(202)
+  async forgot(@Body() body: unknown, @Req() req: Request) {
+    const { email } = parse(z.object({ email: z.string().email().max(254) }), body);
+    await this.auth.forgotPassword(email, clientIp(req));
+    // Reponse neutre, identique que le compte existe ou non.
+    return { ok: true, message: 'Si un compte existe pour cette adresse, un lien vient d’être envoyé.' };
+  }
+
+  @Post('auth/password/reset')
+  @HttpCode(200)
+  async reset(@Body() body: unknown, @Req() req: Request) {
+    const b = parse(z.object({ token: z.string().min(20).max(200), password: z.string().max(128) }), body);
+    await this.auth.consumePasswordLink(b.token, b.password, clientIp(req));
+    return { ok: true };
+  }
+
+  @Post('auth/password/change')
+  @Access('any')
+  @HttpCode(200)
+  async change(@CurrentCtx() ctx: Ctx, @Body() body: unknown) {
+    const b = parse(z.object({ currentPassword: z.string().max(128), newPassword: z.string().max(128) }), body);
+    await this.auth.changePassword(ctx.user.id, ctx.session.id, b.currentPassword, b.newPassword);
+    return { ok: true };
   }
 
   @Post('auth/logout')
@@ -55,7 +80,7 @@ export class AuthController {
     const base = {
       kind: ctx.session.kind, csrfToken: ctx.session.csrfToken,
       user: { firstName: ctx.user.firstName, email: ctx.user.email },
-      mfaVerified: !!ctx.session.mfaVerifiedAt,
+      mustChangePassword: ctx.user.mustChangePassword,
     };
     if (ctx.session.kind === 'PRO' && ctx.session.activeMerchantId) {
       const ms = await this.prisma.membership.findMany({
@@ -79,18 +104,4 @@ export class AuthController {
     return { ok: true };
   }
 
-  // ---- MFA super admin ----
-  @Post('admin/mfa/enroll')
-  @Access('admin-pre-mfa')
-  @HttpCode(200)
-  mfaEnroll(@CurrentCtx() ctx: Ctx) { return this.auth.mfaEnroll(ctx.user.id); }
-
-  @Post('admin/mfa/verify')
-  @Access('admin-pre-mfa')
-  @HttpCode(200)
-  async mfaVerify(@CurrentCtx() ctx: Ctx, @Body() body: unknown) {
-    const { code } = parse(z.object({ code: z.string().regex(/^\d{6}$/) }), body);
-    await this.auth.mfaVerify(ctx.user.id, ctx.session.id, code);
-    return { ok: true };
-  }
 }

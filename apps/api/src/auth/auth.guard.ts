@@ -13,10 +13,9 @@ export const COOKIE_NAME = 'av_session';
  * client       : session CLIENT
  * pro          : session PRO + membership ACTIVE (STAFF ou MANAGER) dans le commerce actif
  * manager      : idem, MANAGER uniquement
- * admin        : session ADMIN + MFA verifie + compte super admin
- * admin-pre-mfa: session ADMIN (avant MFA) - uniquement pour les endpoints MFA
+ * admin        : session ADMIN + compte super admin (pas de MFA : risque residuel documente, docs/SECURITY_AUTH.md)
  */
-export type AccessLevel = 'any' | 'client' | 'pro' | 'manager' | 'admin' | 'admin-pre-mfa';
+export type AccessLevel = 'any' | 'client' | 'pro' | 'manager' | 'admin';
 export const Access = (level: AccessLevel) => SetMetadata('access', level);
 
 export interface Ctx {
@@ -67,7 +66,6 @@ export class AuthGuard implements CanActivate {
       ctx.merchantId = m.merchantId; ctx.merchant = m.merchant; ctx.role = m.role;
     } else {
       if (session.kind !== 'ADMIN' || !session.user.isPlatformAdmin) throw E.forbidden();
-      if (level === 'admin' && !session.mfaVerifiedAt) throw E.forbidden('Authentification renforcée (MFA) requise.');
     }
     req.ctx = ctx;
     return true;

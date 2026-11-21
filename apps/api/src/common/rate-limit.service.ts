@@ -10,14 +10,14 @@ export class RateLimitService {
 
   /** Consomme un jeton du bucket ; leve 429 si >= max sur la fenetre. */
   async hit(bucket: string, max: number, windowSec: number): Promise<void> {
-    if (this.cfg.devAuthBypass) return; // DEV UNIQUEMENT (jamais actif en production)
+    if (this.cfg.devNoRateLimit) return; // DEV UNIQUEMENT (jamais actif en production)
     const since = new Date(Date.now() - windowSec * 1000);
     const n = await this.prisma.rateLimitEvent.count({ where: { bucket, createdAt: { gte: since } } });
     if (n >= max) throw E.rateLimited(windowSec);
     await this.prisma.rateLimitEvent.create({ data: { bucket } });
   }
   async count(bucket: string, windowSec: number): Promise<number> {
-    if (this.cfg.devAuthBypass) return 0; // DEV UNIQUEMENT
+    if (this.cfg.devNoRateLimit) return 0; // DEV UNIQUEMENT
     return this.prisma.rateLimitEvent.count({ where: { bucket, createdAt: { gte: new Date(Date.now() - windowSec * 1000) } } });
   }
   async record(bucket: string) { await this.prisma.rateLimitEvent.create({ data: { bucket } }); }

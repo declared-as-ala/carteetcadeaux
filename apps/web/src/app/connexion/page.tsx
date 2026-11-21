@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import { ApiError, api } from '@/lib/api';
-import { OtpFlow } from '@/components/OtpFlow';
+import { LoginForm, RegisterForm } from '@/components/AuthForms';
 import { PublicShell } from '@/components/PublicShell';
 import { Notice } from '@/components/ui';
 
@@ -11,7 +11,7 @@ function Inner() {
   const router = useRouter();
   const q = useSearchParams();
   const slug = q.get('slug');
-  const create = q.get('mode') === 'create';
+  const [create, setCreate] = useState(q.get('mode') === 'create');
   const [err, setErr] = useState<string | null>(null);
 
   async function done() {
@@ -29,18 +29,24 @@ function Inner() {
   return (
     <PublicShell nav={false}>
       <div className="mx-auto max-w-md">
-        <p className="eyebrow">{create ? 'Nouvelle carte' : 'Retrouver ma carte'}</p>
-        <h1 className="mt-1 text-[1.9rem] font-extrabold leading-tight">{create ? 'Créez votre carte' : 'Content de vous revoir'}</h1>
+        <p className="eyebrow">{create ? 'Nouvelle carte' : 'Mon espace client'}</p>
+        <h1 className="mt-1 text-[1.9rem] font-extrabold leading-tight">{create ? 'Créez votre compte' : 'Content de vous revoir'}</h1>
         <p className="mt-2 text-muted">
-          {create ? 'Confirmez votre e-mail avec un code. Votre carte démarre à zéro tampon.' : 'Confirmez à nouveau votre e-mail : vos cartes et vos cadeaux sont retrouvés tels que vous les avez laissés.'}
+          {create ? 'Un e-mail et un mot de passe suffisent. Votre carte démarre à zéro tampon.' : 'Connectez-vous pour retrouver vos cartes et vos cadeaux tels que vous les avez laissés.'}
         </p>
+        <div role="tablist" aria-label="Connexion ou création de compte" className="mt-5 grid grid-cols-2 rounded-2xl bg-[#e7edf6] p-1">
+          {([false, true] as const).map((c) => (
+            <button key={String(c)} role="tab" aria-selected={create === c} onClick={() => { setCreate(c); setErr(null); }}
+                    className={`min-h-[44px] rounded-xl text-[15px] font-semibold transition-colors ${create === c ? 'bg-card text-ink shadow-sm' : 'text-muted hover:text-ink'}`}>{c ? 'Créer un compte' : 'Se connecter'}</button>
+          ))}
+        </div>
+        <div className="panel mt-4 !p-5 shadow-card">{create ? <RegisterForm onDone={done} /> : <LoginForm space="client" onDone={done} />}</div>
         {create && (
           <p className="mt-4 text-sm text-muted">
-            Nous collectons uniquement votre e-mail vérifié et, si vous le souhaitez, votre prénom, pour gérer votre carte. Aucun message publicitaire.
-            {' '}<Link className="font-semibold text-brand underline underline-offset-4" href="/confidentialite" target="_blank">Lire la notice de confidentialité</Link>.
+            Nous collectons uniquement votre e-mail, votre mot de passe (conservé sous forme chiffrée irréversible) et, si vous le souhaitez, votre prénom.
+            {' '}<Link className="font-semibold text-brand underline underline-offset-4" href="/confidentialite" target="_blank">Notice de confidentialité</Link>.
           </p>
         )}
-        <div className="panel mt-5 !p-5 shadow-card"><OtpFlow space="client" askFirstName={create} onDone={done} /></div>
         {err && <Notice tone="danger" className="mt-4">{err}</Notice>}
       </div>
     </PublicShell>

@@ -8,7 +8,7 @@ export interface Mail { to: string; subject: string; text: string }
 
 /**
  * Adaptateur e-mail : SMTP en production, capture locale en developpement (aucun message reel envoye).
- * Le contenu (contenant un OTP) n'est JAMAIS ecrit dans les logs applicatifs.
+ * Le contenu (contenant un lien a usage unique) n'est JAMAIS ecrit dans les logs applicatifs.
  */
 @Injectable()
 export class MailService {

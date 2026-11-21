@@ -5,7 +5,7 @@ import { z } from 'zod';
  * Un test (test/openapi.test.ts) verifie que TOUTES les routes reellement montees sont documentees (et inversement).
  * Les schemas de requete ci-dessous reprennent les validations des controleurs (a maintenir ensemble).
  */
-type Access = 'public' | 'session' | 'client' | 'pro' | 'manager' | 'admin-pre-mfa' | 'admin';
+type Access = 'public' | 'session' | 'client' | 'pro' | 'manager'  | 'admin';
 interface Route {
   method: 'get' | 'post' | 'patch' | 'delete'; path: string; tag: string; access: Access; summary: string;
   body?: z.ZodType; idem?: boolean; query?: string[]; returns?: string; binary?: string; errors?: string[];
@@ -23,13 +23,14 @@ const merchantCreate = z.object({
 });
 
 export const ROUTES: Route[] = [
-  { method: 'post', path: '/v1/auth/otp/request', tag: 'Auth', access: 'public', summary: 'Demande un code OTP (réponse neutre, 60 s entre deux envois)', body: z.object({ email }), returns: '202 { ok, message }', errors: ['TROP_DE_DEMANDES (429)'] },
-  { method: 'post', path: '/v1/auth/otp/verify', tag: 'Auth', access: 'public', summary: 'Vérifie le code (10 min, 5 essais, usage unique) et ouvre une session (cookie HttpOnly)', body: z.object({ email, code: z.string().regex(/^\d{6}$/), space: z.enum(['client', 'pro', 'admin']).default('client'), firstName: z.string().max(60).optional() }), returns: '{ csrfToken, kind, mfa? }', errors: ['CODE_INVALIDE (400)', 'PAS_ACCES_PRO (403)', 'PAS_ACCES_ADMIN (403)'] },
+  { method: 'post', path: '/v1/auth/register', tag: 'Auth', access: 'public', summary: 'Crée un compte client (e-mail + mot de passe) et ouvre une session', body: z.object({ email, password: z.string().min(10).max(128), firstName: z.string().max(60).optional() }), returns: '201 { csrfToken, kind }', errors: ['COMPTE_EXISTANT (409)', 'MOT_DE_PASSE_FAIBLE (400)', 'TROP_DE_DEMANDES (429)'] },
+  { method: 'post', path: '/v1/auth/login', tag: 'Auth', access: 'public', summary: 'Connexion e-mail + mot de passe (Argon2id) pour un espace ; cookie HttpOnly + jeton CSRF', body: z.object({ email, password: z.string().min(1).max(128), space: z.enum(['client', 'pro', 'admin']).default('client') }), returns: '{ csrfToken, kind, mustChangePassword }', errors: ['IDENTIFIANTS_INVALIDES (401)', 'PAS_ACCES_PRO (403)', 'PAS_ACCES_ADMIN (403)', 'TROP_DE_DEMANDES (429)'] },
+  { method: 'post', path: '/v1/auth/password/forgot', tag: 'Auth', access: 'public', summary: 'Envoie un lien de réinitialisation à usage unique (réponse toujours neutre)', body: z.object({ email }), returns: '202 { ok, message }', errors: ['TROP_DE_DEMANDES (429)'] },
+  { method: 'post', path: '/v1/auth/password/reset', tag: 'Auth', access: 'public', summary: 'Définit un nouveau mot de passe avec un lien à usage unique ; ferme toutes les sessions', body: z.object({ token: z.string().min(20).max(200), password: z.string().min(10).max(128) }), returns: '{ ok }', errors: ['LIEN_INVALIDE (400)', 'MOT_DE_PASSE_FAIBLE (400)'] },
+  { method: 'post', path: '/v1/auth/password/change', tag: 'Auth', access: 'session', summary: 'Change le mot de passe (mot de passe actuel exigé ; autres sessions fermées)', body: z.object({ currentPassword: z.string().max(128), newPassword: z.string().min(10).max(128) }), returns: '{ ok }', errors: ['MOT_DE_PASSE_ACTUEL_INCORRECT (400)'] },
   { method: 'post', path: '/v1/auth/logout', tag: 'Auth', access: 'session', summary: 'Ferme la session', returns: '204' },
   { method: 'get', path: '/v1/me', tag: 'Auth', access: 'session', summary: 'Identité, espace, jeton CSRF, contexte commerce dérivé du serveur', returns: '{ kind, csrfToken, user, role?, merchant? }' },
   { method: 'post', path: '/v1/pro/switch-merchant', tag: 'Auth', access: 'pro', summary: 'Change de commerce actif (adhésion active exigée)', body: z.object({ merchantId: z.string().uuid() }), returns: '{ ok }' },
-  { method: 'post', path: '/v1/admin/mfa/enroll', tag: 'Auth', access: 'admin-pre-mfa', summary: 'Génère le secret TOTP (première connexion)', returns: '{ secret, otpauthUrl }' },
-  { method: 'post', path: '/v1/admin/mfa/verify', tag: 'Auth', access: 'admin-pre-mfa', summary: 'Valide le code TOTP et active la session admin', body: z.object({ code: z.string().regex(/^\d{6}$/) }), returns: '{ ok }', errors: ['MFA_INVALIDE (400)'] },
 
   { method: 'get', path: '/v1/public/merchants/{slug}', tag: 'Public', access: 'public', summary: 'Page publique d’un commerce (aucune donnée client)', returns: '{ name, logoUrl, offerText, termsText, status, joinOpen, … }', errors: ['COMMERCE_INCONNU (404)'] },
   { method: 'get', path: '/v1/public/merchants/{slug}/logo', tag: 'Public', access: 'public', summary: 'Logo du commerce (image inerte : nosniff + CSP sandbox)', binary: 'image/png | image/jpeg | image/webp' },
@@ -74,7 +75,7 @@ export const ROUTES: Route[] = [
 
 const ACCESS_TEXT: Record<Access, string> = {
   public: 'Public', session: 'Session valide (tout espace)', client: 'Session client', pro: 'Salarié ou gérant du commerce de la session',
-  manager: 'Gérant du commerce de la session', 'admin-pre-mfa': 'Super admin (avant MFA)', admin: 'Super admin avec MFA vérifié',
+  manager: 'Gérant du commerce de la session', admin: 'Super admin (mot de passe ; sans MFA)',
 };
 
 export function buildOpenApi() {

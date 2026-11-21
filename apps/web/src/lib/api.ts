@@ -49,7 +49,7 @@ export async function api<T = unknown>(path: string, o: Opts = {}): Promise<T> {
 }
 
 export interface Me {
-  kind: 'CLIENT' | 'PRO' | 'ADMIN'; csrfToken: string; mfaVerified: boolean;
+  kind: 'CLIENT' | 'PRO' | 'ADMIN'; csrfToken: string; mustChangePassword?: boolean;
   user: { firstName: string | null; email: string };
   role?: 'STAFF' | 'MANAGER';
   merchant?: { id: string; name: string; slug: string; status: string; primaryColor: string; accentColor: string; timezone: string };

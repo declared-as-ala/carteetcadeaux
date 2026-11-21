@@ -9,6 +9,7 @@ import { parse, z } from '../common/zod';
 import { AuditService } from '../common/audit.service';
 import { MailService } from '../common/mail.service';
 import { PrismaService } from '../prisma.service';
+import { AuthService } from '../auth/auth.service';
 import { Access, CurrentCtx, Ctx } from '../auth/auth.guard';
 
 const color = z.string().regex(/^#[0-9A-Fa-f]{6}$/);
@@ -54,6 +55,7 @@ export class AdminController {
     @Inject(AuditService) private audit: AuditService,
     @Inject(MailService) private mail: MailService,
     @Inject('CONFIG') private cfg: AppConfig,
+    @Inject(AuthService) private auth: AuthService,
   ) {}
 
   @Get('merchants')
@@ -95,10 +97,7 @@ export class AdminController {
       await this.audit.log({ actorUserId: ctx.user.id, merchantId: merchant.id, action: 'merchant.created', targetType: 'merchant', targetId: merchant.id }, tx);
       return merchant;
     });
-    if (b.managerEmail) {
-      await this.mail.send({ to: normalizeEmail(b.managerEmail), subject: `Accès gérant — ${m.name}`,
-        text: `Vous avez été désigné(e) gérant(e) de ${m.name}. Connectez-vous à l’espace professionnel avec cette adresse e-mail pour activer votre accès.` });
-    }
+    if (b.managerEmail) await this.auth.notifyInvitation(b.managerEmail, m.name, 'MANAGER');
     return { id: m.id, slug: m.slug };
   }
 
@@ -176,6 +175,8 @@ export class AdminController {
     const b = parse(z.object({ email: z.string().email().max(254), role: z.enum(['STAFF', 'MANAGER']).default('MANAGER') }), body);
     const inv = await this.prisma.invitation.create({ data: { merchantId: id, normalizedEmail: normalizeEmail(b.email), role: b.role, invitedById: ctx.user.id } });
     await this.audit.log({ actorUserId: ctx.user.id, merchantId: id, action: 'invitation.created_by_admin', targetType: 'invitation', targetId: inv.id, metadata: { role: b.role } });
+    const mer = await this.prisma.merchant.findUnique({ where: { id }, select: { name: true } });
+    if (mer) await this.auth.notifyInvitation(b.email, mer.name, b.role);
     return { id: inv.id };
   }
 

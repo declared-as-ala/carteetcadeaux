@@ -3,6 +3,7 @@ import { Download, LogOut, UserX } from 'lucide-react';
 import { useState } from 'react';
 import { ApiError, api, setCsrf } from '@/lib/api';
 import { useMe } from '@/lib/useMe';
+import { ChangePasswordForm } from '@/components/AuthForms';
 import { InstallHelp } from '@/components/InstallHelp';
 import { PublicShell } from '@/components/PublicShell';
 import { Dialog, Loading, Notice, Skeleton, Spinner } from '@/components/ui';
@@ -30,6 +31,7 @@ export default function Compte() {
             <div className="grid gap-1 px-5 py-3.5 sm:grid-cols-[9rem_1fr]"><dt className="text-sm font-semibold text-muted">E-mail vérifié</dt><dd className="text-sm [overflow-wrap:anywhere]">{me.user.email}</dd></div>
             <div className="grid gap-1 px-5 py-3.5 sm:grid-cols-[9rem_1fr]"><dt className="text-sm font-semibold text-muted">Prénom</dt><dd className="text-sm">{me.user.firstName ?? <span className="text-muted">Non renseigné</span>}</dd></div>
           </dl>
+          <section className="panel space-y-3" aria-labelledby="pw"><h2 id="pw" className="font-display text-lg font-bold">Mot de passe</h2><ChangePasswordForm /></section>
           {msg && <Notice tone={msg.ok ? 'ok' : 'danger'}>{msg.t}</Notice>}
           <section className="panel space-y-3" aria-labelledby="dr">
             <h2 id="dr" className="font-display text-lg font-bold">Vos données</h2>

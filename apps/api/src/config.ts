@@ -7,9 +7,11 @@ export interface AppConfig {
   mailTransport: 'dev' | 'smtp';
   mailFrom: string;
   smtp: { host?: string; port: number; user?: string; pass?: string };
-  /** DEV UNIQUEMENT : accepte 123456 comme OTP et comme code MFA. Jamais actif hors NODE_ENV=development. */
-  devAuthBypass: boolean;
+  /** DEV UNIQUEMENT : desactive les limitations de debit (jamais actif hors NODE_ENV=development). */
+  devNoRateLimit: boolean;
   sessionTtlHours: { CLIENT: number; PRO: number; ADMIN: number };
+  /** Duree de validite des liens de definition / reinitialisation de mot de passe (minutes). */
+  passwordTokenTtlMin: { RESET: number; SETUP: number };
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -21,8 +23,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (nodeEnv === 'production' && (env.MAIL_TRANSPORT ?? 'dev') !== 'smtp' && env.ALLOW_DEV_MAIL !== 'true') {
     throw new Error('MAIL_TRANSPORT=smtp est obligatoire en production (les OTP ne doivent pas etre captures)');
   }
-  if (env.DEV_AUTH_BYPASS === 'true' && nodeEnv !== 'development') {
-    throw new Error('DEV_AUTH_BYPASS est interdit hors NODE_ENV=development');
+  if (env.DEV_NO_RATE_LIMIT === 'true' && nodeEnv !== 'development') {
+    throw new Error('DEV_NO_RATE_LIMIT est interdit hors NODE_ENV=development');
   }
   const publicBaseUrl = (env.PUBLIC_BASE_URL ?? 'http://localhost:3000').replace(/\/$/, '');
   return {
@@ -34,8 +36,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     mailTransport: (env.MAIL_TRANSPORT as 'dev' | 'smtp') ?? 'dev',
     mailFrom: env.MAIL_FROM ?? 'Art Vision <no-reply@example.invalid>',
     smtp: { host: env.SMTP_HOST, port: Number(env.SMTP_PORT ?? 587), user: env.SMTP_USER, pass: env.SMTP_PASS },
-    devAuthBypass: nodeEnv === 'development' && env.DEV_AUTH_BYPASS === 'true',
+    devNoRateLimit: nodeEnv === 'development' && env.DEV_NO_RATE_LIMIT === 'true',
     // Durees de session : valeurs par defaut prudentes, a valider (docs/DECISIONS.md D-07).
     sessionTtlHours: { CLIENT: 24 * 30, PRO: 12, ADMIN: 2 },
+    passwordTokenTtlMin: { RESET: 30, SETUP: 60 * 24 * 3 },
   };
 }

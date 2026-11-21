@@ -1,84 +1,135 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
-import { hmac } from '../src/common/crypto';
-import { api, app, buy, clearOtpState, joinCard, key, login, loginAdmin, mail, mkMember, mkMerchant, prisma, resetDb, startApp, stopApp, world, World } from './helpers';
+import { sha256 } from '../src/common/crypto';
+import { api, app, buy, clearRateState, joinCard, key, login, loginAdmin, mail, mkMember, mkMerchant, prisma, resetDb, startApp, stopApp, TEST_PASSWORD, world, World } from './helpers';
 
 beforeAll(startApp);
 afterAll(stopApp);
 
 const http = () => request(app.getHttpServer());
 const bin = (res: any, cb: any) => { const d: Buffer[] = []; res.on("data", (x: Buffer) => d.push(x)); res.on("end", () => cb(null, Buffer.concat(d))); };
-const lastCode = (email: string) => /(\d{6})/.exec(mail.lastTo(email)!.text)![1];
+const rawLogin = (email: string, password: string, space: 'client' | 'pro' | 'admin' = 'client') => http().post('/v1/auth/login').send({ email, password, space });
+const linkToken = (email: string) => /token=([A-Za-z0-9_-]+)/.exec(mail.lastTo(email.toLowerCase())!.text)![1];
+const GOOD = 'Un-Bon-Mot-De-Passe-9';
 
-describe('OTP (T11, T16)', () => {
+describe('Authentification e-mail + mot de passe (Argon2id)', () => {
   beforeEach(async () => { await resetDb(); });
 
-  it('T11 : un code consommé ne peut plus servir', async () => {
-    await http().post('/v1/auth/otp/request').send({ email: 'o1@c.test' }).expect(202);
-    const code = lastCode('o1@c.test');
-    await http().post('/v1/auth/otp/verify').send({ email: 'o1@c.test', code }).expect(200);
-    const r = await http().post('/v1/auth/otp/verify').send({ email: 'o1@c.test', code });
-    expect(r.status).toBe(400);
-    expect(r.body.code).toBe('CODE_INVALIDE');
-    expect(r.headers['set-cookie']).toBeUndefined();
+  it('inscription client : compte créé, cookie HttpOnly, mot de passe haché Argon2id (jamais en clair)', async () => {
+    const r = await http().post('/v1/auth/register').send({ email: 'neo@c.test', password: GOOD, firstName: 'Neo' }).expect(201);
+    expect(r.body.kind).toBe('CLIENT');
+    const ck = (r.headers['set-cookie'] as unknown as string[])[0];
+    expect(ck).toMatch(/HttpOnly/i);
+    const u = await prisma.user.findUniqueOrThrow({ where: { normalizedEmail: 'neo@c.test' } });
+    expect(u.passwordHash).toMatch(/^\$argon2id\$/);
+    expect(u.passwordHash).not.toContain(GOOD);
+    const me = await api({ cookie: ck.split(';')[0], csrf: r.body.csrfToken, kind: 'CLIENT' }, 'get', '/v1/me').expect(200);
+    expect(JSON.stringify(me.body)).not.toMatch(/argon2|passwordHash/);
+    expect((await http().post('/v1/auth/register').send({ email: 'neo@c.test', password: GOOD })).status).toBe(409);
   });
-  it('T11 : un code expiré est refusé', async () => {
-    await http().post('/v1/auth/otp/request').send({ email: 'o2@c.test' }).expect(202);
-    const code = lastCode('o2@c.test');
-    await prisma.otpChallenge.updateMany({ data: { expiresAt: new Date(Date.now() - 1000) } });
-    expect((await http().post('/v1/auth/otp/verify').send({ email: 'o2@c.test', code })).status).toBe(400);
-  });
-  it('T11 : un nouveau code invalide les anciens', async () => {
-    await http().post('/v1/auth/otp/request').send({ email: 'o3@c.test' }).expect(202);
-    const old = lastCode('o3@c.test');
-    await prisma.otpChallenge.updateMany({ data: { createdAt: new Date(Date.now() - 120_000) } }); // passe le delai de renvoi
-    await http().post('/v1/auth/otp/request').send({ email: 'o3@c.test' }).expect(202);
-    const fresh = lastCode('o3@c.test');
-    if (old !== fresh) expect((await http().post('/v1/auth/otp/verify').send({ email: 'o3@c.test', code: old })).status).toBe(400);
-    await http().post('/v1/auth/otp/verify').send({ email: 'o3@c.test', code: fresh }).expect(200);
-  });
-  it('T16 : 5 essais maximum, puis le bon code lui-même est inutilisable', async () => {
-    await http().post('/v1/auth/otp/request').send({ email: 'o4@c.test' }).expect(202);
-    const good = lastCode('o4@c.test');
-    const bad = good === '000000' ? '111111' : '000000';
-    for (let i = 0; i < 5; i++) expect((await http().post('/v1/auth/otp/verify').send({ email: 'o4@c.test', code: bad })).status).toBe(400);
-    expect((await http().post('/v1/auth/otp/verify').send({ email: 'o4@c.test', code: good })).status).toBe(400);
-  });
-  it('T16 : renvoi refusé avant 60 s, puis plafond horaire par e-mail', async () => {
-    await http().post('/v1/auth/otp/request').send({ email: 'o5@c.test' }).expect(202);
-    const r = await http().post('/v1/auth/otp/request').send({ email: 'o5@c.test' });
-    expect(r.status).toBe(429);
-    expect(r.body.code).toBe('TROP_DE_DEMANDES');
-    for (let i = 0; i < 4; i++) {
-      await prisma.otpChallenge.updateMany({ data: { createdAt: new Date(Date.now() - 120_000) } });
-      await http().post('/v1/auth/otp/request').send({ email: 'o5@c.test' }).expect(202);
+  it('politique : trop court, trop courant, répétitif, contenant l’e-mail = refusés', async () => {
+    for (const password of ['court1', 'motdepasse123', 'aaaaaaaaaaaa', 'wesley-secret-1']) {
+      const r = await http().post('/v1/auth/register').send({ email: 'wesley@c.test', password });
+      expect(r.status, password).toBe(400);
     }
-    await prisma.otpChallenge.updateMany({ data: { createdAt: new Date(Date.now() - 120_000) } });
-    expect((await http().post('/v1/auth/otp/request').send({ email: 'o5@c.test' })).status).toBe(429); // 6e demande / heure
   });
-  it('T16 : limite par origine (IP) sur plusieurs adresses', async () => {
+  it('connexion : bon mot de passe ouvre la session ; mauvais mot de passe et compte inconnu = même réponse', async () => {
+    await login('known@c.test', 'client');
+    const ok = await rawLogin('known@c.test', TEST_PASSWORD).expect(200);
+    expect(ok.body.csrfToken).toBeTruthy();
+    const bad = await rawLogin('known@c.test', 'Mauvais-mot-de-passe-1');
+    const unknown = await rawLogin('ghost@c.test', 'Mauvais-mot-de-passe-1');
+    expect(bad.status).toBe(401); expect(unknown.status).toBe(401);
+    expect(bad.body).toEqual(unknown.body);
+    expect(bad.headers['set-cookie']).toBeUndefined();
+  });
+  it('verrouillage : 5 échecs = compte verrouillé, même le bon mot de passe est refusé ; déverrouillage après le délai', async () => {
+    await login('lock@c.test', 'client');
+    for (let i = 0; i < 5; i++) expect((await rawLogin('lock@c.test', 'Faux-mot-de-passe-1')).status).toBe(401);
+    expect((await rawLogin('lock@c.test', TEST_PASSWORD)).status).toBe(401);
+    const u = await prisma.user.findUniqueOrThrow({ where: { normalizedEmail: 'lock@c.test' } });
+    expect(u.lockedUntil!.getTime()).toBeGreaterThan(Date.now());
+    expect(await prisma.auditLog.count({ where: { action: 'auth.account_locked' } })).toBe(1);
+    await prisma.user.update({ where: { id: u.id }, data: { lockedUntil: new Date(Date.now() - 1000) } });
+    await rawLogin('lock@c.test', TEST_PASSWORD).expect(200);
+  });
+  it('limitation de débit : par e-mail (12 / 15 min) et par origine', async () => {
     let limited = false;
-    for (let i = 0; i < 25; i++) {
-      const r = await http().post('/v1/auth/otp/request').send({ email: `ip${i}@c.test` });
-      if (r.status === 429) { limited = true; break; }
-    }
+    for (let i = 0; i < 14; i++) { const r = await rawLogin('flood@c.test', 'x'.repeat(12)); if (r.status === 429) { limited = true; break; } }
+    expect(limited).toBe(true);
+    await prisma.rateLimitEvent.deleteMany({});
+    limited = false;
+    for (let i = 0; i < 45; i++) { const r = await rawLogin(`ip${i}@c.test`, 'x'.repeat(12)); if (r.status === 429) { limited = true; break; } }
     expect(limited).toBe(true);
   });
-  it('réponse neutre : même réponse pour un compte existant ou inconnu ; l’OTP est haché en base', async () => {
-    await prisma.user.create({ data: { email: 'known@c.test', normalizedEmail: 'known@c.test', emailVerifiedAt: new Date() } });
-    const a = await http().post('/v1/auth/otp/request').send({ email: 'known@c.test' });
-    const b = await http().post('/v1/auth/otp/request').send({ email: 'unknown@c.test' });
-    expect(a.status).toBe(b.status);
-    expect(a.body).toEqual(b.body);
-    const code = lastCode('known@c.test');
-    const row = await prisma.otpChallenge.findFirstOrThrow({ where: { normalizedEmail: 'known@c.test' } });
-    expect(row.codeHash).not.toContain(code);
-    expect(row.codeHash).toBe(hmac('test-secret-test-secret-test-secret-123', `otp:known@c.test:${code}`));
+  it('mot de passe oublié : réponse neutre, lien à usage unique, haché en base, sessions fermées, ancien mot de passe invalide', async () => {
+    const c = await login('forget@c.test', 'client');
+    const a = await http().post('/v1/auth/password/forgot').send({ email: 'forget@c.test' });
+    const b = await http().post('/v1/auth/password/forgot').send({ email: 'unknown@c.test' });
+    expect(a.status).toBe(202); expect(a.status).toBe(b.status); expect(a.body).toEqual(b.body);
+    expect(mail.lastTo('unknown@c.test')).toBeUndefined();
+    const token = linkToken('forget@c.test');
+    const row = await prisma.passwordToken.findFirstOrThrow();
+    expect(row.tokenHash).toBe(sha256(token));
+    expect(row.tokenHash).not.toContain(token);
+    await http().post('/v1/auth/password/reset').send({ token, password: 'Nouveau-Mot-De-Passe-77' }).expect(200);
+    expect((await http().post('/v1/auth/password/reset').send({ token, password: 'Autre-Mot-De-Passe-88' })).status).toBe(400); // usage unique
+    expect((await api(c, 'get', '/v1/me')).status).toBe(401); // anciennes sessions fermees
+    expect((await rawLogin('forget@c.test', TEST_PASSWORD)).status).toBe(401);
+    await rawLogin('forget@c.test', 'Nouveau-Mot-De-Passe-77').expect(200);
+    expect(await prisma.auditLog.count({ where: { action: 'auth.password_reset' } })).toBe(1);
+  });
+  it('lien expiré ou inconnu = refusé ; usage concurrent = un seul gagnant', async () => {
+    await login('exp@c.test', 'client');
+    await http().post('/v1/auth/password/forgot').send({ email: 'exp@c.test' }).expect(202);
+    const token = linkToken('exp@c.test');
+    await prisma.passwordToken.updateMany({ data: { expiresAt: new Date(Date.now() - 1000) } });
+    expect((await http().post('/v1/auth/password/reset').send({ token, password: GOOD })).status).toBe(400);
+    expect((await http().post('/v1/auth/password/reset').send({ token: 'x'.repeat(43), password: GOOD })).status).toBe(400);
+    await prisma.passwordToken.updateMany({ data: { expiresAt: new Date(Date.now() + 60_000), usedAt: null } });
+    const rs = await Promise.all([1, 2, 3].map((i) => http().post('/v1/auth/password/reset').send({ token, password: `Mot-De-Passe-Concurrent-${i}` })));
+    expect(rs.filter((r) => r.status === 200)).toHaveLength(1);
+  });
+  it('compte migré sans mot de passe : connexion refusée et lien de définition envoyé ; aucune donnée perdue', async () => {
+    const u = await prisma.user.create({ data: { email: 'old@c.test', normalizedEmail: 'old@c.test', emailVerifiedAt: new Date() } });
+    const A = await mkMerchant('shop-old');
+    const prog = await prisma.loyaltyProgram.findFirstOrThrow({ where: { merchantId: A.id } });
+    await prisma.loyaltyCard.create({ data: { userId: u.id, merchantId: A.id, programId: prog.id, qrToken: 'q'.repeat(30), backupCode: 'ABCDEFGHJK', stampCount: 7 } });
+    expect((await rawLogin('old@c.test', GOOD)).status).toBe(401);
+    const token = linkToken('old@c.test');
+    await http().post('/v1/auth/password/reset').send({ token, password: GOOD }).expect(200);
+    const c = await rawLogin('old@c.test', GOOD).expect(200);
+    expect(c.body.kind).toBe('CLIENT');
+    expect((await prisma.loyaltyCard.findFirstOrThrow({ where: { userId: u.id } })).stampCount).toBe(7);
+  });
+  it('changement de mot de passe : ancien mot de passe exigé ; les autres sessions sont fermées', async () => {
+    const c1 = await login('chg@c.test', 'client');
+    const c2 = await login('chg@c.test', 'client');
+    expect((await api(c1, 'post', '/v1/auth/password/change').send({ currentPassword: 'Faux-mot-de-passe-1', newPassword: GOOD })).status).toBe(400);
+    await api(c1, 'post', '/v1/auth/password/change').send({ currentPassword: TEST_PASSWORD, newPassword: GOOD }).expect(200);
+    expect((await api(c1, 'get', '/v1/me')).status).toBe(200);
+    expect((await api(c2, 'get', '/v1/me')).status).toBe(401);
+  });
+  it('invitation d’une personne sans compte : lien de définition, puis accès pro actif (et seulement par ce lien)', async () => {
+    const w = await world();
+    await api(w.managerA, 'post', '/v1/manager/invitations').send({ email: 'Fresh@c.test', role: 'STAFF' }).expect(201);
+    const m = mail.lastTo('fresh@c.test')!;
+    expect(m.text).toContain('/reinitialiser?token='); expect(m.text).toContain('setup=1');
+    expect((await rawLogin('fresh@c.test', GOOD, 'pro')).status).toBe(401); // pas encore de mot de passe
+    await http().post('/v1/auth/password/reset').send({ token: linkToken('fresh@c.test'), password: GOOD }).expect(200);
+    const r = await rawLogin('fresh@c.test', GOOD, 'pro').expect(200);
+    const me = await api({ cookie: (r.headers['set-cookie'] as unknown as string[])[0].split(';')[0], csrf: r.body.csrfToken, kind: 'PRO' }, 'get', '/v1/me').expect(200);
+    expect(me.body).toMatchObject({ role: 'STAFF', merchant: { id: w.A.id } });
+  });
+  it('usurpation d’e-mail : s’inscrire avec l’e-mail d’une personne invitée ne donne aucun rôle', async () => {
+    const w = await world();
+    await api(w.managerA, 'post', '/v1/manager/invitations').send({ email: 'victim@c.test', role: 'MANAGER' }).expect(201);
+    expect((await http().post('/v1/auth/register').send({ email: 'victim@c.test', password: GOOD })).status).toBe(409);
+    expect(await prisma.membership.count({ where: { user: { normalizedEmail: 'victim@c.test' } } })).toBe(0);
   });
   it('e-mail normalisé : mêmes comptes quelle que soit la casse', async () => {
-    const c1 = await login('Case@C.test', 'client');
-    const c2 = await login('case@c.TEST', 'client');
-    expect(c1.cookie).not.toBe(c2.cookie);
+    await login('Case@C.test', 'client');
+    await login('case@c.TEST', 'client');
     expect(await prisma.user.count()).toBe(1);
   });
 });
@@ -207,9 +258,8 @@ describe('T10 révocation immédiate + invitations', () => {
     expect((await api(w.staffA, 'get', '/v1/pro/history')).status).toBe(401);
     expect(await prisma.loyaltyOperation.count({ where: { cardId: card.id } })).toBe(1);
     // Une nouvelle connexion n'ouvre plus d'espace pro.
-    await clearOtpState();
-    await http().post('/v1/auth/otp/request').send({ email: 'staff-a@t.test' }).expect(202);
-    const v = await http().post('/v1/auth/otp/verify').send({ email: 'staff-a@t.test', code: lastCode('staff-a@t.test'), space: 'pro' });
+    await prisma.rateLimitEvent.deleteMany({});
+    const v = await rawLogin('staff-a@t.test', TEST_PASSWORD, 'pro');
     expect(v.status).toBe(403);
   });
   it('T10 : même sans fermeture de session, la révocation du rôle bloque (droits relus à chaque requête)', async () => {
@@ -235,9 +285,8 @@ describe('T10 révocation immédiate + invitations', () => {
     expect((await api(w.managerA, 'delete', `/v1/manager/members/${teamB.body.members[0].id}`)).status).toBe(404);
   });
   it('un e-mail vérifié sans invitation n’obtient aucun rôle pro ; l’invitation active l’accorde', async () => {
-    await clearOtpState();
-    await http().post('/v1/auth/otp/request').send({ email: 'newbie@c.test' }).expect(202);
-    const no = await http().post('/v1/auth/otp/verify').send({ email: 'newbie@c.test', code: lastCode('newbie@c.test'), space: 'pro' });
+    await login('newbie@c.test', 'client');
+    const no = await rawLogin('newbie@c.test', TEST_PASSWORD, 'pro');
     expect(no.status).toBe(403);
     expect(no.body.code).toBe('PAS_ACCES_PRO');
     await api(w.managerA, 'post', '/v1/manager/invitations').send({ email: 'Newbie@c.test', role: 'STAFF' }).expect(201);
@@ -249,9 +298,8 @@ describe('T10 révocation immédiate + invitations', () => {
   it('une invitation révoquée n’accorde rien', async () => {
     const inv = await api(w.managerA, 'post', '/v1/manager/invitations').send({ email: 'gone@c.test' }).expect(201);
     await api(w.managerA, 'delete', `/v1/manager/invitations/${inv.body.id}`).expect(204);
-    await clearOtpState();
-    await http().post('/v1/auth/otp/request').send({ email: 'gone@c.test' }).expect(202);
-    expect((await http().post('/v1/auth/otp/verify').send({ email: 'gone@c.test', code: lastCode('gone@c.test'), space: 'pro' })).status).toBe(403);
+    await login('gone@c.test', 'client');
+    expect((await rawLogin('gone@c.test', TEST_PASSWORD, 'pro')).status).toBe(403);
   });
   it('le contexte commerce vient de la session : un client e-mail identique à un salarié n’a pas de droits pro', async () => {
     const c = await login('staff-a@t.test', 'client'); // meme e-mail, espace client
@@ -262,9 +310,7 @@ describe('T10 révocation immédiate + invitations', () => {
 describe('sessions, CSRF, en-têtes', () => {
   beforeEach(async () => { await resetDb(); });
   it('cookie HttpOnly + SameSite ; session stockée hachée', async () => {
-    await clearOtpState();
-    await http().post('/v1/auth/otp/request').send({ email: 'ck@c.test' }).expect(202);
-    const r = await http().post('/v1/auth/otp/verify').send({ email: 'ck@c.test', code: lastCode('ck@c.test') }).expect(200);
+    const r = await http().post('/v1/auth/register').send({ email: 'ck@c.test', password: GOOD }).expect(201);
     const ck = (r.headers['set-cookie'] as unknown as string[])[0];
     expect(ck).toMatch(/HttpOnly/i); expect(ck).toMatch(/SameSite=Lax/i);
     const token = ck.split(';')[0].split('=')[1];
@@ -303,19 +349,18 @@ describe('Art Vision super admin (P5)', () => {
   beforeEach(async () => { await resetDb(); await prisma.user.create({ data: { email: 'root@av.test', normalizedEmail: 'root@av.test', emailVerifiedAt: new Date(), isPlatformAdmin: true } }); });
 
   it('un non-admin ne peut pas ouvrir l’espace admin', async () => {
-    await clearOtpState();
-    await http().post('/v1/auth/otp/request').send({ email: 'nobody@c.test' }).expect(202);
-    expect((await http().post('/v1/auth/otp/verify').send({ email: 'nobody@c.test', code: lastCode('nobody@c.test'), space: 'admin' })).status).toBe(403);
+    await login('nobody@c.test', 'client');
+    expect((await rawLogin('nobody@c.test', TEST_PASSWORD, 'admin')).status).toBe(403);
   });
-  it('MFA obligatoire : sans MFA, toutes les routes admin sont refusées', async () => {
+  it('super admin : e-mail + mot de passe (aucun MFA) ; routes admin ouvertes ; aucun secret exposé ; échecs journalisés', async () => {
     const c = await login('root@av.test', 'admin');
-    expect((await api(c, 'get', '/v1/admin/merchants')).status).toBe(403);
-    const enr = await api(c, 'post', '/v1/admin/mfa/enroll').expect(200);
-    expect((await api(c, 'post', '/v1/admin/mfa/verify').send({ code: '000000' })).status).toBe(400);
-    expect((await api(c, 'get', '/v1/admin/merchants')).status).toBe(403);
-    expect(enr.body.otpauthUrl).toContain('otpauth://totp/');
-    const stored = await prisma.user.findFirstOrThrow({ where: { normalizedEmail: 'root@av.test' } });
-    expect(stored.totpSecret).not.toContain(enr.body.secret); // secret chiffre au repos
+    expect((await api(c, 'get', '/v1/admin/merchants')).status).toBe(200);
+    expect(JSON.stringify((await api(c, 'get', '/v1/me')).body)).not.toMatch(/argon2|passwordHash|totp/i);
+    expect((await api(c, 'post', '/v1/admin/mfa/enroll')).status).toBe(404); // MFA supprime
+    expect((await rawLogin('root@av.test', 'Faux-mot-de-passe-1', 'admin')).status).toBe(401);
+    expect(await prisma.auditLog.count({ where: { action: 'auth.login_failed' } })).toBe(1);
+    const logs = JSON.stringify(await prisma.auditLog.findMany());
+    expect(logs).not.toMatch(/argon2|Faux-mot-de-passe|Test-Passw0rd/);
   });
   it('création, branding, activation (seuil verrouillé), suspension, fermeture, audit', async () => {
     const admin = await loginAdmin('root@av.test');

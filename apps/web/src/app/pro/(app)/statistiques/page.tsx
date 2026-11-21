@@ -6,7 +6,8 @@ import { BarChart, KpiCard, Loading, Notice, PageHeader, Skeleton } from '@/comp
 
 interface Stats { from: string; to: string; timezone: string; signups: number; purchasesValidated: number; purchasesReversed: number; rewardsEarned: number; rewardsRedeemed: number }
 interface Day { day: string; purchases: number; signups: number; rewardsEarned: number; rewardsRedeemed: number }
-const iso = (d: Date) => d.toISOString().slice(0, 10);
+// Jour calendaire du navigateur (et non UTC) pour ne pas exclure les operations du soir.
+const iso = (d: Date) => new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
 const SERIES = [
   { k: 'purchases', label: 'Achats validés' }, { k: 'signups', label: 'Inscriptions' },
   { k: 'rewardsEarned', label: 'Cadeaux gagnés' }, { k: 'rewardsRedeemed', label: 'Cadeaux utilisés' },

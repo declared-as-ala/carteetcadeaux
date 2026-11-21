@@ -5,7 +5,6 @@ import { createApp } from '../src/bootstrap';
 import { loadConfig } from '../src/config';
 import { MailService } from '../src/common/mail.service';
 import { AuthService } from '../src/auth/auth.service';
-import { totpCode } from '../src/common/crypto';
 
 export const prisma = new PrismaClient();
 export let app: NestExpressApplication;
@@ -23,33 +22,31 @@ export async function stopApp() { await app.close(); await prisma.$disconnect();
 export async function resetDb() {
   // TRUNCATE contourne les triggers de ligne (journal immuable) : reserve aux tests.
   await prisma.$executeRawUnsafe(`TRUNCATE rewards, loyalty_operations, idempotency_requests, loyalty_cards, merchant_memberships, invitations,
-    loyalty_programs, merchants, sessions, otp_challenges, rate_limit_events, audit_logs, users RESTART IDENTITY CASCADE`);
+    loyalty_programs, merchants, sessions, password_tokens, rate_limit_events, audit_logs, users RESTART IDENTITY CASCADE`);
   mail.captured.length = 0;
 }
 
-export async function clearOtpState() {
+export async function clearRateState() {
   await prisma.rateLimitEvent.deleteMany({});
-  await prisma.otpChallenge.deleteMany({});
 }
 
 export interface Client { cookie: string; csrf: string; kind: string }
 
-/** Connexion complete par OTP (mail capture) pour un espace donne. */
+export const TEST_PASSWORD = 'Test-Passw0rd-xyz!';
+
+/** Connexion par e-mail + mot de passe : cree le compte de test (mot de passe connu) s'il n'existe pas encore. */
 export async function login(email: string, space: 'client' | 'pro' | 'admin' = 'client', firstName?: string): Promise<Client> {
-  await clearOtpState();
-  await request(app.getHttpServer()).post('/v1/auth/otp/request').send({ email }).expect(202);
-  const code = /(\d{6})/.exec(mail.lastTo(email.toLowerCase())!.text)![1];
-  const r = await request(app.getHttpServer()).post('/v1/auth/otp/verify').send({ email, code, space, firstName }).expect(200);
+  await clearRateState();
+  const normalized = email.trim().toLowerCase();
+  let u = await prisma.user.findUnique({ where: { normalizedEmail: normalized } });
+  if (!u) u = await prisma.user.create({ data: { email: email.trim(), normalizedEmail: normalized, firstName: firstName ?? null, emailVerifiedAt: new Date() } });
+  if (!u.passwordHash) await auth._setPasswordForTests(u.id, TEST_PASSWORD);
+  const r = await request(app.getHttpServer()).post('/v1/auth/login').send({ email, password: TEST_PASSWORD, space }).expect(200);
   const cookie = (r.headers['set-cookie'] as unknown as string[]).find((c) => c.startsWith('av_session='))!.split(';')[0];
   return { cookie, csrf: r.body.csrfToken, kind: r.body.kind };
 }
 
-export async function loginAdmin(email: string): Promise<Client> {
-  const c = await login(email, 'admin');
-  const enr = await api(c, 'post', '/v1/admin/mfa/enroll').expect(200);
-  await api(c, 'post', '/v1/admin/mfa/verify').send({ code: totpCode(enr.body.secret) }).expect(200);
-  return c;
-}
+export const loginAdmin = (email: string) => login(email, 'admin');
 
 export function api(c: Client | null, method: 'get' | 'post' | 'patch' | 'delete', url: string, idem?: string) {
   let r = request(app.getHttpServer())[method](url);

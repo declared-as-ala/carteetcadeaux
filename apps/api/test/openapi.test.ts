@@ -22,8 +22,8 @@ describe('OpenAPI', () => {
     const purchase = doc.paths['/v1/pro/cards/{id}/purchases'].post;
     expect(purchase.parameters.some((p: any) => p.name === 'Idempotency-Key' && p.required)).toBe(true);
     expect(purchase.security[0]).toHaveProperty('csrf');
-    const verify = doc.paths['/v1/auth/otp/verify'].post.requestBody.content['application/json'].schema;
-    expect(verify.properties.code.pattern).toMatch(/6/);
+    const lg = doc.paths['/v1/auth/login'].post.requestBody.content['application/json'].schema;
+    expect(lg.properties.space.enum).toContain('admin');
     expect(doc.paths['/v1/public/merchants/{slug}'].get.security).toBeUndefined();
   });
   it('est servi sur /docs-json en dehors de la production', async () => {

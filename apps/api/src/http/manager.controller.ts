@@ -7,6 +7,7 @@ import { AuditService } from '../common/audit.service';
 import { MailService } from '../common/mail.service';
 import { PrismaService } from '../prisma.service';
 import { Access, CurrentCtx, Ctx } from '../auth/auth.guard';
+import { AuthService } from '../auth/auth.service';
 import { EngineService } from '../loyalty/engine.service';
 import { idemKey } from './pro.controller';
 
@@ -30,6 +31,7 @@ export class ManagerController {
     @Inject(EngineService) private engine: EngineService,
     @Inject(AuditService) private audit: AuditService,
     @Inject(MailService) private mail: MailService,
+    @Inject(AuthService) private auth: AuthService,
   ) {}
 
   // ------------------------------------------------ Equipe
@@ -56,10 +58,7 @@ export class ManagerController {
     if (dup) return { id: dup.id, alreadyPending: true };
     const inv = await this.prisma.invitation.create({ data: { merchantId: ctx.merchantId!, normalizedEmail: email, role: b.role, invitedById: ctx.user.id } });
     await this.audit.log({ actorUserId: ctx.user.id, merchantId: ctx.merchantId, action: 'invitation.created', targetType: 'invitation', targetId: inv.id, metadata: { role: b.role } });
-    await this.mail.send({
-      to: email, subject: `Invitation — ${ctx.merchant!.name}`,
-      text: `Vous êtes invité(e) à rejoindre l’équipe de ${ctx.merchant!.name} (rôle : ${b.role === 'MANAGER' ? 'gérant' : 'salarié'}).\nConnectez-vous à l’espace professionnel avec cette adresse e-mail pour activer votre accès.`,
-    });
+    await this.auth.notifyInvitation(email, ctx.merchant!.name, b.role);
     return { id: inv.id };
   }
 
@@ -102,10 +101,14 @@ export class ManagerController {
   // ------------------------------------------------ Statistiques
   private async bounds(ctx: Ctx, q: unknown) {
     const p = parse(period, q);
-    const to = p.to ?? iso(new Date());
-    const from = p.from ?? iso(new Date(Date.now() - 29 * 86400_000));
+    const tz = ctx.merchant!.timezone;
+    // « Aujourd'hui » = jour calendaire dans le FUSEAU DU COMMERCE (et non en UTC) : sinon les operations
+    // entre minuit local et minuit UTC sortent de la periode par defaut.
+    const localDay = (offsetDays = 0) => new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() - offsetDays * 86400_000));
+    const to = p.to ?? localDay();
+    const from = p.from ?? localDay(29);
     if (from > to) throw E.invalid('Période invalide.');
-    return { from, to, tz: ctx.merchant!.timezone };
+    return { from, to, tz };
   }
 
   /**
