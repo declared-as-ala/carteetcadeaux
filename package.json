@@ -10,6 +10,7 @@
     "build": "pnpm -r build",
     "test": "pnpm --filter @av/api test",
     "db:migrate": "pnpm --filter @av/api prisma:migrate",
-    "db:seed": "pnpm --filter @av/api seed"
+    "db:seed:admin": "pnpm --filter @av/api seed:admin",
+    "db:seed:demo": "pnpm --filter @av/api seed:demo"
   }
 }

@@ -1,7 +1,7 @@
 FROM node:24-alpine AS build
 WORKDIR /repo
 RUN corepack enable && for i in 1 2 3 4; do corepack prepare pnpm@12.9.1 --activate && break; sleep 5; done
-COPY package.json pnpm-workspace.yaml tsconfig.base.json ./
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml tsconfig.base.json ./
 COPY apps/web ./apps/web
 RUN for i in 1 2 3 4; do pnpm install --filter @av/web... --no-frozen-lockfile && break; sleep 5; done
 ARG API_URL=http://api:4000

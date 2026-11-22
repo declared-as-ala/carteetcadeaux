@@ -65,10 +65,10 @@ export function KpiCard({ label, value, hint, icon, tone = 'brand' }: { label: s
   const toneCls = { brand: 'bg-brand-soft text-brand', cyan: 'bg-accent-soft text-accent-text', ok: 'bg-ok-soft text-ok', warn: 'bg-warn-soft text-warn' }[tone];
   return (
     <div className="kpi">
-      <div className="flex items-start justify-between gap-2">
-        <dt className="kpi-label">{label}</dt>
+      <dt className="kpi-label flex items-start justify-between gap-2">
+        <span>{label}</span>
         {icon && <span aria-hidden className={cx('grid h-8 w-8 shrink-0 place-items-center rounded-lg', toneCls)}>{icon}</span>}
-      </div>
+      </dt>
       <dd className="kpi-value">{value}</dd>
       {hint && <dd className="mt-2 text-xs leading-snug text-muted">{hint}</dd>}
     </div>
