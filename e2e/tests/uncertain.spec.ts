@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { createCardViaApi, otpLogin } from './helpers';
+import { createCardViaApi, uiLogin } from './helpers';
 
 /**
  * Réponse incertaine : le serveur TRAITE la requête mais la réponse est perdue (coupure réseau).
@@ -12,7 +12,7 @@ test.describe('Réponse incertaine (statut de la même clé)', () => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const page = await ctx.newPage();
     await page.goto('/pro/connexion');
-    await otpLogin(page, 'salarie.jasmin@demo.test');
+    await uiLogin(page, 'salarie1.jasmin@demo.test');
     await page.waitForURL(/\/pro\/scanner/);
     await page.getByRole('tab', { name: 'Code de secours' }).click();
     await page.getByLabel('Code de secours du client').fill(client.backupCode);
@@ -49,7 +49,7 @@ test.describe('Réponse incertaine (statut de la même clé)', () => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const page = await ctx.newPage();
     await page.goto('/pro/connexion');
-    await otpLogin(page, 'salarie.jasmin@demo.test');
+    await uiLogin(page, 'salarie1.jasmin@demo.test');
     await page.waitForURL(/\/pro\/scanner/);
     await page.getByRole('tab', { name: 'Code de secours' }).click();
     await page.getByLabel('Code de secours du client').fill(client.backupCode);

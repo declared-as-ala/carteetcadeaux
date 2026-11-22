@@ -1,7 +1,7 @@
 import { Browser, BrowserContext, Page, expect, test } from '@playwright/test';
 import { join } from 'node:path';
 
-import { SHOTS, noHScroll, otpLogin } from './helpers';
+import { CLIENT_PASSWORD, SHOTS, noHScroll, uiLogin, uiRegister } from './helpers';
 
 const email = `e2e-${Date.now()}@demo.test`;
 let backup = '';
@@ -21,7 +21,7 @@ test.describe.serial('Parcours complet Café Jasmin', () => {
     await page.screenshot({ path: join(SHOTS, 'commerce-360.png'), fullPage: true });
     await page.getByRole('link', { name: 'Créer ma carte' }).click();
     await expect(page.getByText(/notice de confidentialité/i).first()).toBeVisible();
-    await otpLogin(page, email, 'Camille');
+    await uiRegister(page, email, 'Camille');
     await page.waitForURL(/\/mes-cartes\/.+/);
     await expect(page.getByText('0', { exact: false }).first()).toBeVisible();
     await expect(page.getByRole('img', { name: /QR code personnel/ })).toBeVisible();
@@ -35,7 +35,7 @@ test.describe.serial('Parcours complet Café Jasmin', () => {
 
   test('T13 salarié : caméra indisponible → code de secours ; achat, double clic, hors ligne', async () => {
     await staff.goto('/pro/connexion');
-    await otpLogin(staff, 'salarie.jasmin@demo.test');
+    await uiLogin(staff, 'salarie1.jasmin@demo.test');
     await staff.waitForURL(/\/pro\/scanner/);
     await staff.getByRole('button', { name: 'Activer la caméra' }).click();
     // Chromium headless sans périphérique : repli explicite vers le code de secours, aucun faux succès.
@@ -83,7 +83,7 @@ test.describe.serial('Parcours complet Café Jasmin', () => {
     await expect(staff.getByText(/Aucun cadeau disponible/)).toBeVisible();
     // Côté client (T12 : nouvelle session = mêmes soldes)
     await page.goto('/connexion');
-    await otpLogin(page, email);
+    await uiLogin(page, email, CLIENT_PASSWORD);
     await page.waitForURL(/\/mes-cartes/);
     await page.goto(cardUrl);
     await expect(page.getByText('Utilisé').first()).toBeVisible();

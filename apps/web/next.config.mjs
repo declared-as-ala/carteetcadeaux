@@ -4,9 +4,14 @@ const API_URL = process.env.API_URL ?? 'http://localhost:4000';
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // Socket.IO appelle /api/socket.io/ (avec « / » final) : ne pas le rediriger, il doit atteindre l'API tel quel.
+  skipTrailingSlashRedirect: true,
   // L'interface et l'API partagent la meme origine (cookies SameSite, pas de CORS).
   async rewrites() {
-    return [{ source: '/api/:path*', destination: `${API_URL}/:path*` }];
+    return [
+      { source: '/api/socket.io/:path*', destination: `${API_URL}/socket.io/:path*` }, // Socket.IO : conserve le « / » final
+      { source: '/api/:path*', destination: `${API_URL}/:path*` },
+    ];
   },
   async headers() {
     return [

@@ -37,7 +37,7 @@ export class RealtimeService implements OnApplicationShutdown {
   attach(server: HttpServer) {
     if (this.io) return;
     const io = new Server(server, {
-      path: '/socket.io', serveClient: false, transports: ['websocket', 'polling'],
+      path: '/socket.io', addTrailingSlash: false, serveClient: false, transports: ['websocket', 'polling'],
       cors: { origin: this.cfg.allowedOrigins, credentials: true },
       maxHttpBufferSize: 1e4, // aucun message entrant utile : 10 Ko max
     });

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { join } from 'node:path';
-import { SHOTS, buyViaApi, createCardViaApi, noHScroll, otpLogin, proSession } from './helpers';
+import { CLIENT_PASSWORD, SHOTS, buyViaApi, createCardViaApi, lastLink, noHScroll, proSession, uiLogin } from './helpers';
 
 const run = Date.now();
 const gname = `Gaëlle${String(run).slice(-5)}`;
@@ -11,7 +11,7 @@ test.describe.serial('Dashboard Gérant (Café Jasmin)', () => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const mgr = await ctx.newPage();
     await mgr.goto('/pro/connexion');
-    await otpLogin(mgr, 'gerant.jasmin@demo.test');
+    await uiLogin(mgr, 'gerant.jasmin@demo.test');
     await mgr.waitForURL(/\/pro\/scanner/);
     // Un gérant voit les onglets de gestion ; un salarié ne les verrait pas.
     for (const t of ['Opérations', 'Tableau', 'Clients']) await expect(mgr.getByRole('link', { name: t })).toBeVisible();
@@ -29,7 +29,14 @@ test.describe.serial('Dashboard Gérant (Café Jasmin)', () => {
     const staffCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const staff = await staffCtx.newPage();
     await staff.goto('/pro/connexion');
-    await otpLogin(staff, invitee);
+    // Première connexion : le lien d'invitation reçu par e-mail permet de choisir son mot de passe (et seulement lui).
+    await staff.goto(await lastLink(invitee));
+    await staff.getByLabel('Choisissez votre mot de passe').fill(CLIENT_PASSWORD);
+    await staff.getByLabel('Confirmez le mot de passe').fill(CLIENT_PASSWORD);
+    await staff.getByRole('button', { name: 'Définir mon mot de passe' }).click();
+    await expect(staff.getByText(/Mot de passe enregistré/)).toBeVisible();
+    await staff.goto('/pro/connexion');
+    await uiLogin(staff, invitee, CLIENT_PASSWORD);
     await staff.waitForURL(/\/pro\/scanner/);
     await expect(staff.getByRole('link', { name: 'Équipe' })).toHaveCount(0);   // salarié : pas de gestion
     await staff.goto('/pro/equipe');                                              // route gérant : refusée côté serveur
@@ -102,7 +109,7 @@ test.describe.serial('Dashboard Gérant (Café Jasmin)', () => {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const page = await ctx.newPage();
     await page.goto('/pro/connexion');
-    await otpLogin(page, 'gerant.ble@demo.test');
+    await uiLogin(page, 'gerant.ble@demo.test');
     await page.waitForURL(/\/pro\/scanner/);
     await expect(page.getByText('Boulangerie Blé Doré').first()).toBeVisible();
     await page.goto('/pro/operations');

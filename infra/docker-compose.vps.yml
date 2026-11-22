@@ -1,0 +1,62 @@
+# Production sur VPS PARTAGE : projet Compose isole « cartefidelite ». Rien n'est publie sur Internet par Docker :
+# l'API et le web ecoutent UNIQUEMENT sur 127.0.0.1 (le nginx de l'hote termine TLS et proxifie) ; PostgreSQL n'est pas publie du tout.
+# Les secrets viennent d'un fichier .env.production present SEULEMENT sur le serveur (jamais dans Git) :
+#   docker compose -p cartefidelite -f infra/docker-compose.vps.yml --env-file /opt/cartefidelite/.env.production up -d --build
+name: cartefidelite
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: cf
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD requis}
+      POSTGRES_DB: cartefidelite
+    volumes: [pgdata:/var/lib/postgresql/data]
+    networks: [internal]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U cf -d cartefidelite"], interval: 5s, timeout: 3s, retries: 20 }
+
+  migrate:
+    image: cartefidelite-api:${TAG:-latest}
+    build: { context: .., dockerfile: apps/api/Dockerfile }
+    depends_on: { postgres: { condition: service_healthy } }
+    working_dir: /repo/apps/api
+    command: ["npx", "prisma", "migrate", "deploy"]
+    environment: &dbenv
+      DATABASE_URL: postgresql://cf:${DB_PASSWORD}@postgres:5432/cartefidelite
+    networks: [internal]
+    restart: "no"
+
+  api:
+    image: cartefidelite-api:${TAG:-latest}
+    restart: unless-stopped
+    depends_on: { migrate: { condition: service_completed_successfully } }
+    environment:
+      <<: *dbenv
+      NODE_ENV: production
+      API_PORT: "4000"
+      APP_SECRET: ${APP_SECRET:?APP_SECRET requis (>= 32 caracteres)}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:?PUBLIC_BASE_URL requis}
+      ALLOWED_ORIGINS: ${PUBLIC_BASE_URL}
+      COOKIE_SECURE: "true"
+      MAIL_TRANSPORT: ${MAIL_TRANSPORT:-dev}
+      ALLOW_DEV_MAIL: ${ALLOW_DEV_MAIL:-false}
+      MAIL_FROM: ${MAIL_FROM:-Carte Fidélité <no-reply@example.invalid>}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      ALLOW_DEMO_SEED: ${ALLOW_DEMO_SEED:-false}
+    ports: ["127.0.0.1:${API_HOST_PORT:-4510}:4000"]
+    networks: [internal]
+    healthcheck: { test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4000/v1/public/merchants/health-check >/dev/null 2>&1 || wget -qS --spider http://127.0.0.1:4000/v1/public/merchants/x 2>&1 | grep -q 'HTTP/'"], interval: 15s, timeout: 5s, retries: 5, start_period: 20s }
+
+  web:
+    image: cartefidelite-web:${TAG:-latest}
+    build: { context: .., dockerfile: apps/web/Dockerfile, args: { API_URL: "http://api:4000" } }
+    restart: unless-stopped
+    depends_on: [api]
+    ports: ["127.0.0.1:${WEB_HOST_PORT:-3510}:3000"]
+    networks: [internal]
+
+networks: { internal: {} }
+volumes: { pgdata: {} }

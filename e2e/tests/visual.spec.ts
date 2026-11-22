@@ -1,6 +1,6 @@
 import { BrowserContext, Page, expect, test } from '@playwright/test';
 import { join } from 'node:path';
-import { buyViaApi, createCardViaApi, noHScroll, otpLogin, proSession, resetAdminMfa, totp } from './helpers';
+import { ADMIN_PASSWORD, buyViaApi, createCardViaApi, noHScroll, prepareAdmin, proSession, uiLogin } from './helpers';
 
 /**
  * Audit visuel : chaque écran majeur est ouvert dans un vrai navigateur et capturé (screenshots/after/).
@@ -31,7 +31,7 @@ test.describe('Audit visuel multi-largeurs', () => {
   test.beforeAll(async ({ browser }) => {
     clientCtx = await browser.newContext();
     card = await createCardViaApi(clientCtx.request, `visu-${stamp}@demo.test`, 'cafe-jasmin', 'Camille');
-    const pro = await browser.newContext(); const s = await proSession(pro.request, 'salarie.jasmin@demo.test');
+    const pro = await browser.newContext(); const s = await proSession(pro.request, 'salarie1.jasmin@demo.test');
     await buyViaApi(pro.request, s, card.cardId, 6); await pro.close();
   });
   test.afterAll(async () => { await clientCtx.close(); });
@@ -46,7 +46,7 @@ test.describe('Audit visuel multi-largeurs', () => {
       // espace client : session client dédiée
       const ctx = await browser.newContext({ viewport: { width: w, height: 800 } });
       const c2 = await createCardViaApi(ctx.request, `visu2-${stamp}-${w}@demo.test`, 'cafe-jasmin', 'Camille');
-      const pro = await browser.newContext(); const s = await proSession(pro.request, 'salarie.jasmin@demo.test');
+      const pro = await browser.newContext(); const s = await proSession(pro.request, 'salarie1.jasmin@demo.test');
       await buyViaApi(pro.request, s, c2.cardId, 7); await pro.close();
       const p = await ctx.newPage();
       for (const [name, path] of [['mes-cartes', '/mes-cartes'], ['carte', `/mes-cartes/${c2.cardId}`], ['compte', '/compte']] as const) {
@@ -75,11 +75,9 @@ test.describe('Audit visuel multi-largeurs', () => {
     });
   }
 
-  test('admin (MFA) @320/768/1440', async ({ browser, page }) => {
-    await resetAdminMfa();
-    await page.goto('/admin/connexion'); await otpLogin(page, 'admin@demo.test');
-    const secret = (await page.locator('p.select-all').innerText()).trim();
-    await page.getByLabel('Code MFA à 6 chiffres').fill(totp(secret)); await page.getByRole('button', { name: 'Valider' }).click();
+  test('admin @320/768/1440', async ({ browser, page }) => {
+    await prepareAdmin();
+    await page.goto('/admin/connexion'); await uiLogin(page, 'admin@demo.test', ADMIN_PASSWORD());
     await page.waitForURL(/\/admin\/commerces$/);
     const state = await page.context().storageState();
     for (const w of [320, 390, 768, 1024, 1440]) {

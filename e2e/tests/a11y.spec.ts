@@ -26,7 +26,7 @@ test.describe('Audit accessibilité WCAG 2.1/2.2 AA (axe-core) — 360 / 768 / 1
     test(`espace client @${vp.width}`, async ({ browser }) => {
       const ctx: BrowserContext = await browser.newContext({ viewport: vp });
       const card = await createCardViaApi(ctx.request, `a11y-${Date.now()}-${vp.width}@demo.test`, 'cafe-jasmin', 'Axel');
-      const pro = await browser.newContext(); const s = await proSession(pro.request, 'salarie.jasmin@demo.test');
+      const pro = await browser.newContext(); const s = await proSession(pro.request, 'salarie1.jasmin@demo.test');
       await buyViaApi(pro.request, s, card.cardId, 3); await pro.close();
       const page = await ctx.newPage();
       for (const p of ['/mes-cartes', `/mes-cartes/${card.cardId}`]) { await page.goto(p); await page.getByText(/Axel|Café Jasmin/).first().waitFor(); await audit(page, `${p} @${vp.width}`); }

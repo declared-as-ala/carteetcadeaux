@@ -1,29 +1,18 @@
 import { expect, test } from '@playwright/test';
 import { join } from 'node:path';
-import { PNG_1PX, SHOTS, noHScroll, otpLogin, resetAdminMfa, totp } from './helpers';
+import { ADMIN_PASSWORD, PNG_1PX, SHOTS, noHScroll, prepareAdmin, uiLogin } from './helpers';
 
 const slug = `e2e-${Date.now().toString(36)}`;
 
 test.describe.serial('Dashboard Super Admin', () => {
-  test('connexion renforcée : OTP + MFA TOTP (enrôlement)', async ({ page }) => {
-    await resetAdminMfa();
+  test('connexion e-mail + mot de passe (sans OTP ni MFA) ; mauvais mot de passe refusé', async ({ page }) => {
+    await prepareAdmin();
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/admin/connexion');
-    await otpLogin(page, 'admin@demo.test');
-    // Première connexion : le secret est affiché pour l'enrôlement ; sinon (déjà enrôlé) on saisit le code du secret connu.
-    const secretEl = page.locator('p.select-all');
-    await expect(page.getByLabel('Code MFA à 6 chiffres')).toBeVisible();
-    if (await secretEl.count()) {
-      const secret = (await secretEl.innerText()).trim();
-      process.env.E2E_ADMIN_TOTP = secret;
-    }
-    test.skip(!process.env.E2E_ADMIN_TOTP, 'compte admin déjà enrôlé : fournir E2E_ADMIN_TOTP');
-    // un mauvais code est refusé
-    await page.getByLabel('Code MFA à 6 chiffres').fill('000000');
-    await page.getByRole('button', { name: 'Valider' }).click();
-    await expect(page.locator('.notice[role=alert]')).toContainText(/MFA invalide/);
-    await page.getByLabel('Code MFA à 6 chiffres').fill(totp(process.env.E2E_ADMIN_TOTP!));
-    await page.getByRole('button', { name: 'Valider' }).click();
+    await expect(page.getByLabel('Code MFA à 6 chiffres')).toHaveCount(0);
+    await uiLogin(page, 'admin@demo.test', 'Mauvais-mot-de-passe-1');
+    await expect(page.locator('.notice[role=alert]')).toContainText(/incorrect/);
+    await uiLogin(page, 'admin@demo.test', ADMIN_PASSWORD());
     await page.waitForURL(/\/admin\/commerces$/);
     await expect(page.getByRole('heading', { name: 'Commerces' })).toBeVisible();
     await page.context().storageState({ path: join(__dirname, '..', '.admin-state.json') });
@@ -33,7 +22,6 @@ test.describe.serial('Dashboard Super Admin', () => {
     test.use({ storageState: join(__dirname, '..', '.admin-state.json') });
 
     test('liste, création d’un commerce, validations de formulaire', async ({ page }) => {
-      test.skip(!process.env.E2E_ADMIN_TOTP, 'MFA non établi');
       await page.setViewportSize({ width: 1280, height: 800 });
       await page.goto('/admin/commerces');
       await expect(page.getByText('Café Jasmin')).toBeVisible();
@@ -61,7 +49,6 @@ test.describe.serial('Dashboard Super Admin', () => {
     });
 
     test('détail : logo (aperçu, refus SVG), états, QR PNG/SVG, affiche A5, audit', async ({ page, request, baseURL }) => {
-      test.skip(!process.env.E2E_ADMIN_TOTP, 'MFA non établi');
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto('/admin/commerces');
       await page.getByRole('link', { name: new RegExp(`Salon E2E ${slug}`) }).click();
@@ -106,7 +93,6 @@ test.describe.serial('Dashboard Super Admin', () => {
     });
 
     test('responsive admin : 360/768/1280 sans défilement horizontal', async ({ page }) => {
-      test.skip(!process.env.E2E_ADMIN_TOTP, 'MFA non établi');
       for (const w of [360, 768, 1280]) {
         await page.setViewportSize({ width: w, height: 900 });
         await page.goto('/admin/commerces'); await page.waitForLoadState('networkidle');
