@@ -8,6 +8,7 @@ import { MailService } from '../common/mail.service';
 import { PrismaService } from '../prisma.service';
 import { Access, CurrentCtx, Ctx } from '../auth/auth.guard';
 import { AuthService } from '../auth/auth.service';
+import { RealtimeService } from '../realtime/realtime.service';
 import { EngineService } from '../loyalty/engine.service';
 import { idemKey } from './pro.controller';
 
@@ -32,6 +33,7 @@ export class ManagerController {
     @Inject(AuditService) private audit: AuditService,
     @Inject(MailService) private mail: MailService,
     @Inject(AuthService) private auth: AuthService,
+    @Inject(RealtimeService) private realtime: RealtimeService,
   ) {}
 
   // ------------------------------------------------ Equipe
@@ -84,6 +86,7 @@ export class ManagerController {
       this.prisma.session.updateMany({ where: { userId: m.userId, kind: 'PRO', activeMerchantId: ctx.merchantId!, revokedAt: null }, data: { revokedAt: new Date() } }),
     ]);
     await this.audit.log({ actorUserId: ctx.user.id, merchantId: ctx.merchantId, action: 'membership.revoked', targetType: 'membership', targetId: id });
+    this.realtime.disconnectUser(m.userId); // coupe aussitot les sockets de la personne revoquee
   }
 
   /** Ferme les sessions perdues d'un salarie sans retirer son role. */
@@ -95,6 +98,7 @@ export class ManagerController {
     if (!m) throw new AppError(404, 'MEMBRE_INCONNU', 'Membre introuvable.');
     const r = await this.prisma.session.updateMany({ where: { userId: m.userId, kind: 'PRO', activeMerchantId: ctx.merchantId!, revokedAt: null }, data: { revokedAt: new Date() } });
     await this.audit.log({ actorUserId: ctx.user.id, merchantId: ctx.merchantId, action: 'sessions.revoked', targetType: 'membership', targetId: id, metadata: { count: r.count } });
+    this.realtime.disconnectUser(m.userId);
     return { revoked: r.count };
   }
 

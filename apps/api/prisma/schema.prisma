@@ -303,3 +303,17 @@ model AuditLog {
   @@index([actorUserId, createdAt])
   @@map("audit_logs")
 }
+
+/// Outbox transactionnelle : un evenement temps reel est ecrit dans la MEME transaction que l'operation metier
+/// (donc jamais emis si la transaction est annulee), puis publie apres commit par RealtimeService.
+model RealtimeOutbox {
+  id          BigInt    @id @default(autoincrement())
+  room        String
+  event       String
+  payload     Json
+  createdAt   DateTime  @default(now()) @map("created_at")
+  publishedAt DateTime? @map("published_at")
+
+  @@index([publishedAt, id])
+  @@map("realtime_outbox")
+}

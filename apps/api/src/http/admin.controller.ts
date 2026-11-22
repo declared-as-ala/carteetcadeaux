@@ -10,6 +10,8 @@ import { AuditService } from '../common/audit.service';
 import { MailService } from '../common/mail.service';
 import { PrismaService } from '../prisma.service';
 import { AuthService } from '../auth/auth.service';
+import { OutboxService, Rooms } from '../realtime/outbox.service';
+import { RealtimeService } from '../realtime/realtime.service';
 import { Access, CurrentCtx, Ctx } from '../auth/auth.guard';
 
 const color = z.string().regex(/^#[0-9A-Fa-f]{6}$/);
@@ -56,6 +58,8 @@ export class AdminController {
     @Inject(MailService) private mail: MailService,
     @Inject('CONFIG') private cfg: AppConfig,
     @Inject(AuthService) private auth: AuthService,
+    @Inject(OutboxService) private outbox: OutboxService,
+    @Inject(RealtimeService) private realtime: RealtimeService,
   ) {}
 
   @Get('merchants')
@@ -95,8 +99,10 @@ export class AdminController {
       } });
       if (b.managerEmail) await tx.invitation.create({ data: { merchantId: merchant.id, normalizedEmail: normalizeEmail(b.managerEmail), role: 'MANAGER', invitedById: ctx.user.id } });
       await this.audit.log({ actorUserId: ctx.user.id, merchantId: merchant.id, action: 'merchant.created', targetType: 'merchant', targetId: merchant.id }, tx);
+      await this.outbox.enqueue(tx, { room: Rooms.admin, event: 'merchant.created', payload: { merchantId: merchant.id, name: merchant.name, slug: merchant.slug } });
       return merchant;
     });
+    this.realtime.kick();
     if (b.managerEmail) await this.auth.notifyInvitation(b.managerEmail, m.name, 'MANAGER');
     return { id: m.id, slug: m.slug };
   }
@@ -164,7 +170,11 @@ export class AdminController {
       // L'activation fixe le seuil : le programme est desormais verrouille.
       if (status === 'ACTIVE' && !m.program?.activatedAt) await tx.loyaltyProgram.update({ where: { merchantId: id }, data: { activatedAt: new Date() } });
       await this.audit.log({ actorUserId: ctx.user.id, merchantId: id, action: 'merchant.status_changed', targetType: 'merchant', targetId: id, metadata: { from: m.status, to: status } }, tx);
+      await this.outbox.enqueue(tx,
+        { room: Rooms.admin, event: 'merchant.status_changed', payload: { merchantId: id, name: m.name, from: m.status, to: status } },
+        { room: Rooms.merchant(id), event: 'merchant.status_changed', payload: { merchantId: id, to: status } });
     });
+    this.realtime.kick();
     return { status };
   }
 

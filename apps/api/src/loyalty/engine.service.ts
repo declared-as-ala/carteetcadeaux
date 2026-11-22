@@ -5,6 +5,8 @@ import { AppError, E } from '../common/errors';
 import { sha256 } from '../common/crypto';
 import { AuditService } from '../common/audit.service';
 import { PrismaService } from '../prisma.service';
+import { OutboxService, Rooms } from '../realtime/outbox.service';
+import { RealtimeService } from '../realtime/realtime.service';
 
 type Tx = Prisma.TransactionClient;
 export interface Actor { userId: string; merchantId: string }
@@ -34,7 +36,33 @@ interface LockedCard { id: string; merchant_id: string; stamp_count: number; op_
  */
 @Injectable()
 export class EngineService {
-  constructor(@Inject(PrismaService) private prisma: PrismaService, @Inject(AuditService) private audit: AuditService) {}
+  constructor(
+    @Inject(PrismaService) private prisma: PrismaService,
+    @Inject(AuditService) private audit: AuditService,
+    @Inject(OutboxService) private outbox: OutboxService,
+    @Inject(RealtimeService) private realtime: RealtimeService,
+  ) {}
+
+  /**
+   * Evenements temps reel de l'operation, ecrits dans LA MEME transaction (outbox) : annulation => aucun evenement.
+   * Ils ne contiennent ni e-mail ni jeton. Un rejeu idempotent (replayed) n'en produit pas.
+   */
+  private async enqueueEvents(tx: Tx, r: OpResult) {
+    const card = await tx.loyaltyCard.findUniqueOrThrow({
+      where: { id: r.cardId },
+      select: { userId: true, merchantId: true, user: { select: { firstName: true } }, merchant: { select: { name: true } }, program: { select: { rewardLabel: true } } },
+    });
+    const kind = r.type === 'PURCHASE' ? 'PURCHASE' : r.type === 'REWARD_REDEMPTION' ? 'REDEMPTION' : 'REVERSAL';
+    await this.outbox.enqueue(
+      tx,
+      { room: Rooms.user(card.userId), event: 'card.updated', payload: {
+        cardId: r.cardId, merchantId: card.merchantId, merchantName: card.merchant.name, kind, stampCount: r.stampsAfter, threshold: r.threshold,
+        rewardsAvailable: r.rewardsAvailable, rewardCreated: r.rewardCreated, rewardLabel: card.program.rewardLabel, opSeq: r.seq } },
+      { room: Rooms.merchant(card.merchantId), event: 'ops.created', payload: {
+        operationId: r.operationId, cardId: r.cardId, cardRef: r.cardId.slice(-4), clientLabel: card.user.firstName ?? `Carte …${r.cardId.slice(-4)}`,
+        type: r.type, kind, stampsAfter: r.stampsAfter, threshold: r.threshold, rewardsAvailable: r.rewardsAvailable, rewardCreated: r.rewardCreated, opSeq: r.seq } },
+    );
+  }
 
   private async assertMerchantActive(tx: Tx, merchantId: string) {
     // FOR SHARE : une suspension concurrente est serialisee avec l'ecriture.
@@ -60,7 +88,13 @@ export class EngineService {
 
   private async run(a: Actor, key: string, scope: string, hash: string, body: (tx: Tx) => Promise<OpResult>): Promise<OpResult> {
     try {
-      return await this.prisma.$transaction(body, { maxWait: 5000, timeout: 15000 });
+      const res = await this.prisma.$transaction(async (tx) => {
+        const out = await body(tx);
+        if (!out.replayed) await this.enqueueEvents(tx, out);
+        return out;
+      }, { maxWait: 5000, timeout: 15000 });
+      if (!res.replayed) this.realtime.kick(); // publication APRES commit
+      return res;
     } catch (e) {
       // Deux requetes de meme cle sur des cartes differentes : la perdante viole l'unicite -> relecture.
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {

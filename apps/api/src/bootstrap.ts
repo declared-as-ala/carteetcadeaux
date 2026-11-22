@@ -11,6 +11,8 @@ import { AuditService } from './common/audit.service';
 import { MailService } from './common/mail.service';
 import { RateLimitService } from './common/rate-limit.service';
 import { PrismaService } from './prisma.service';
+import { OutboxService } from './realtime/outbox.service';
+import { RealtimeService } from './realtime/realtime.service';
 import { AuthGuard } from './auth/auth.guard';
 import { AuthService } from './auth/auth.service';
 import { EngineService } from './loyalty/engine.service';
@@ -40,10 +42,10 @@ export function buildModule(cfg: AppConfig) {
     controllers: [AuthController, ClientController, ProController, ManagerController, AdminController],
     providers: [
       { provide: 'CONFIG', useValue: cfg },
-      PrismaService, MailService, RateLimitService, AuditService, AuthService, EngineService, AuthGuard,
+      PrismaService, MailService, RateLimitService, AuditService, AuthService, OutboxService, RealtimeService, EngineService, AuthGuard,
       { provide: APP_GUARD, useExisting: AuthGuard },
     ],
-    exports: [PrismaService, MailService, AuthService],
+    exports: [PrismaService, MailService, AuthService, RealtimeService],
   })
   class AppModule {}
   return AppModule;
@@ -51,6 +53,7 @@ export function buildModule(cfg: AppConfig) {
 
 export async function createApp(cfg: AppConfig = loadConfig()): Promise<NestExpressApplication> {
   const app = await NestFactory.create<NestExpressApplication>(buildModule(cfg), { logger: cfg.nodeEnv === 'test' ? false : ['error', 'warn', 'log'] });
+  app.get(RealtimeService).attach(app.getHttpServer()); // Socket.IO sur le meme serveur HTTP (chemin /socket.io)
   app.set('trust proxy', 1); // derriere le reverse proxy TLS
   app.disable('x-powered-by');
   app.use(helmet({ contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } } }));

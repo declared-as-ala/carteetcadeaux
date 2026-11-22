@@ -22,7 +22,7 @@ export async function stopApp() { await app.close(); await prisma.$disconnect();
 export async function resetDb() {
   // TRUNCATE contourne les triggers de ligne (journal immuable) : reserve aux tests.
   await prisma.$executeRawUnsafe(`TRUNCATE rewards, loyalty_operations, idempotency_requests, loyalty_cards, merchant_memberships, invitations,
-    loyalty_programs, merchants, sessions, password_tokens, rate_limit_events, audit_logs, users RESTART IDENTITY CASCADE`);
+    loyalty_programs, merchants, sessions, password_tokens, realtime_outbox, rate_limit_events, audit_logs, users RESTART IDENTITY CASCADE`);
   mail.captured.length = 0;
 }
 
