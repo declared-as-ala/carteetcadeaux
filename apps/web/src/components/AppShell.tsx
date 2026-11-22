@@ -3,7 +3,7 @@ import { LogOut, MoreHorizontal } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ReactNode, useState } from 'react';
-import { Dialog, cx } from './ui';
+import { Dialog, LiveIndicator, cx } from './ui';
 
 export interface NavItem { href: string; label: string; short?: string; icon: ReactNode; primary?: boolean }
 
@@ -43,7 +43,7 @@ export function AppShell({ brand, sub, logo, badge, nav, onLogout, accent, child
           ))}
         </nav>
         <div className="border-t border-white/10 p-3">
-          {badge && <div className="mb-2 px-2">{badge}</div>}
+          <div className="mb-2 flex items-center justify-between gap-2 px-2"><LiveIndicator dark />{badge}</div>
           <button onClick={onLogout} className="flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 text-sm font-semibold text-white/70 transition-colors hover:bg-white/8 hover:text-white">
             <LogOut aria-hidden className="h-[18px] w-[18px]" />Se déconnecter
           </button>
@@ -58,6 +58,7 @@ export function AppShell({ brand, sub, logo, badge, nav, onLogout, accent, child
             <p className="truncate font-display text-[15px] font-bold leading-tight">{brand}</p>
             <p className="truncate text-xs text-muted">{sub}</p>
           </div>
+          <LiveIndicator />
           {badge}
         </div>
       </header>

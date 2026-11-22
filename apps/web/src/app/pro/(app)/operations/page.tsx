@@ -2,6 +2,7 @@
 import { ClipboardList } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api, fmtDate, newKey } from '@/lib/api';
+import { useRealtime } from '@/lib/realtime';
 import { Badge, Dialog, EmptyState, Loading, Notice, PageHeader, Skeleton, Spinner } from '@/components/ui';
 import { useProMe } from '@/lib/proContext';
 
@@ -23,6 +24,7 @@ export default function Operations() {
   const key = useRef(newKey());
   const load = useCallback(() => api<Op[]>('/v1/manager/operations?limit=100').then(setOps).catch(() => setMsg({ ok: false, t: 'Chargement impossible.' })), []);
   useEffect(() => { load(); }, [load]);
+  useRealtime({ 'ops.created': () => { load(); } }, () => { load(); });
 
   // L'interface propose la correction sur le dernier achat de chaque carte ; le serveur reste l'arbitre.
   const latestByCard = new Map<string, number>();

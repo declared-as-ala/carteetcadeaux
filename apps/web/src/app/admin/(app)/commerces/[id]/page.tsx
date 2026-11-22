@@ -2,6 +2,7 @@
 import { ArrowLeft, Download, ImageUp, Lock, Printer, QrCode, UserPlus } from 'lucide-react';
 import Link from 'next/link';
 import { use, useCallback, useEffect, useState } from 'react';
+import { useRealtime } from '@/lib/realtime';
 import { ApiError, api, fmtDate, uploadBinary } from '@/lib/api';
 import { Badge, Dialog, Loading, MERCHANT_STATUS, Notice, PageHeader, Skeleton, Spinner, StatusBadge } from '@/components/ui';
 
@@ -48,6 +49,7 @@ export default function MerchantDetail({ params }: { params: Promise<{ id: strin
     } catch (e) { setMsg({ ok: false, t: e instanceof ApiError ? e.message : 'Erreur' }); }
   }, [id]);
   useEffect(() => { load(); }, [load]);
+  useRealtime({ 'merchant.status_changed': (e) => { if (e.merchantId === id) load(); } });
 
   async function act(fn: () => Promise<unknown>, ok: string) {
     setMsg(null); setBusy(true);

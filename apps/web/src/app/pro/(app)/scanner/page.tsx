@@ -3,6 +3,7 @@ import { Camera, Gift, Keyboard, ScanLine, WifiOff } from 'lucide-react';
 import jsQR from 'jsqr';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api, fmtDate, newKey } from '@/lib/api';
+import { useRealtime } from '@/lib/realtime';
 import { StampDots } from '@/components/LoyaltyCard';
 import { Badge, Notice, Spinner } from '@/components/ui';
 import { useProMe } from '@/lib/proContext';
@@ -51,6 +52,8 @@ export default function Scanner() {
   const stream = useRef<MediaStream | null>(null);
   const raf = useRef<number>(0);
   const busy = phase.t === 'pending';
+  const ownOps = useRef(new Set<string>()); // operations lancees depuis CET ecran (pour distinguer celles d'un collegue)
+  const [liveNote, setLiveNote] = useState<string | null>(null);
 
   useEffect(() => {
     setOnline(navigator.onLine);
@@ -100,6 +103,19 @@ export default function Scanner() {
 
   useEffect(() => () => stopCam(), [stopCam]);
 
+  // Temps reel : un collegue (ou un autre appareil) a modifie la carte affichee -> relecture REST de l'etat autoritaire.
+  useRealtime({
+    'ops.created': (e) => {
+      if (!card || e.cardId !== card.cardId) return;
+      api<CardInfo>(`/v1/pro/cards/${card.cardId}`).then(setCard).catch(() => undefined);
+      if (!ownOps.current.has(e.operationId)) {
+        setConfirmed(false);
+        setLiveNote(e.kind === 'REDEMPTION' ? 'Un cadeau vient d’être utilisé sur cette carte (autre appareil). La liste est à jour.' : e.kind === 'REVERSAL' ? 'Un achat vient d’être annulé sur cette carte.' : e.rewardCreated ? 'Un achat vient d’être validé par un collègue : un cadeau est disponible.' : 'Un achat vient d’être validé sur cette carte par un collègue. Vérifiez avant d’en ajouter un autre.');
+      }
+    },
+    'merchant.status_changed': () => { location.reload(); },
+  });
+
   async function purchase() {
     if (!card) return;
     const key = purchaseKey.current;
@@ -134,6 +150,7 @@ export default function Scanner() {
     } catch { setPhase({ t: 'uncertain', what, key, target, checkFailed: true }); }
   }
   async function onSuccess(r: OpResult, what: 'purchase' | 'redeem', rewardId?: string) {
+    ownOps.current.add(r.operationId); setLiveNote(null);
     if (what === 'purchase') {
       purchaseKey.current = newKey(); setConfirmed(false);
       setPhase({ t: 'done', kind: 'purchase', created: r.rewardCreated, msg: r.rewardCreated ? 'Dixième achat validé : cadeau créé, compteur remis à 0.' : `Achat enregistré : ${r.stampsAfter} sur ${card!.threshold}.` });
@@ -231,6 +248,7 @@ export default function Scanner() {
             </div>
           </div>
 
+          {liveNote && <Notice tone="warn" className="feed-in">{liveNote}</Notice>}
           {phase.t === 'done' && (
             <div role="status" className="panel rise !border-[#a7e3c8] !bg-ok-soft text-center">
               <span aria-hidden className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-ok text-white">

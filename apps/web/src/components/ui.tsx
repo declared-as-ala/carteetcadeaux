@@ -1,6 +1,7 @@
 'use client';
 import { AlertTriangle, CheckCircle2, Info, XCircle } from 'lucide-react';
 import { ReactNode, useEffect, useRef } from 'react';
+import { useLiveState } from '@/lib/realtime';
 
 /* ===================== Design system : primitives reutilisables ===================== */
 
@@ -145,4 +146,16 @@ export function StatusBadge({ status }: { status: string }) {
 
 export function Spinner({ className }: { className?: string }) {
   return <span aria-hidden className={cx('inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent', className)} />;
+}
+
+/** Etat de la connexion temps reel. Texte + point colore (jamais la couleur seule). */
+export function LiveIndicator({ className, dark }: { className?: string; dark?: boolean }) {
+  const s = useLiveState();
+  const label = s === 'live' ? 'En direct' : s === 'connecting' ? 'Connexion…' : 'Hors ligne : reconnexion…';
+  const dot = s === 'live' ? 'bg-ok' : s === 'connecting' ? 'bg-warn' : 'bg-danger';
+  return (
+    <span role="status" aria-live="polite" className={cx('inline-flex items-center gap-1.5 text-xs font-semibold', dark ? 'text-white/70' : 'text-muted', className)}>
+      <span aria-hidden className={cx('h-2 w-2 rounded-full', dot, s === 'live' && 'live-dot')} />{label}
+    </span>
+  );
 }

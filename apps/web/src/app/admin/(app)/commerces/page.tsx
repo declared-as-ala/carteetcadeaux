@@ -2,6 +2,7 @@
 import { ChevronRight, Plus, Store } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
+import { useRealtime } from '@/lib/realtime';
 import { ApiError, api } from '@/lib/api';
 import { Dialog, EmptyState, KpiCard, Loading, Notice, PageHeader, Skeleton, Spinner, StatusBadge } from '@/components/ui';
 
@@ -18,6 +19,7 @@ export default function Commerces() {
   const [f, setF] = useState(INIT);
   const load = useCallback(() => api<Row[]>('/v1/admin/merchants').then(setRows).catch((e) => setErr(e instanceof ApiError ? e.message : 'Erreur')), []);
   useEffect(() => { load(); }, [load]);
+  useRealtime({ 'merchant.created': () => { load(); }, 'merchant.status_changed': () => { load(); } }, () => { load(); });
 
   async function create(e: React.FormEvent) {
     e.preventDefault(); setFormErr(null); setBusy(true);

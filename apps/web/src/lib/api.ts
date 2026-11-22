@@ -1,3 +1,4 @@
+import { closeRealtime } from './realtime';
 /** Client HTTP : meme origine (/api -> reverse proxy / rewrite), cookie de session HttpOnly, jeton CSRF en memoire. */
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string, public body?: Record<string, unknown>) {
@@ -18,7 +19,7 @@ export async function uploadBinary(path: string, file: File): Promise<{ logoUrl:
   if (!res.ok) throw new ApiError(res.status, data.code ?? 'ERREUR', data.message ?? 'Erreur', data);
   return data;
 }
-export const setCsrf = (t: string | null) => { csrf = t; };
+export const setCsrf = (t: string | null) => { csrf = t; if (!t) closeRealtime(); };
 
 interface Opts { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: unknown; idem?: string; timeoutMs?: number }
 

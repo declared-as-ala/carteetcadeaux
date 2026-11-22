@@ -1,6 +1,7 @@
 'use client';
 import { Gift, History, RotateCcw, ShoppingBag } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { useRealtime } from '@/lib/realtime';
 import { api, fmtDate } from '@/lib/api';
 import { EmptyState, Loading, Notice, PageHeader, Skeleton } from '@/components/ui';
 import { useProMe } from '@/lib/proContext';
@@ -16,7 +17,9 @@ export default function Historique() {
   const me = useProMe();
   const [rows, setRows] = useState<Row[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  useEffect(() => { api<Row[]>('/v1/pro/history?limit=50').then(setRows).catch(() => setErr('Chargement impossible. Vérifiez votre connexion.')); }, []);
+  const load = useCallback(() => api<Row[]>('/v1/pro/history?limit=50').then((r) => { setRows(r); setErr(null); }).catch(() => setErr('Chargement impossible. Vérifiez votre connexion.')), []);
+  useEffect(() => { load(); }, [load]);
+  useRealtime({ 'ops.created': () => { load(); } }, () => { load(); });
   return (
     <section aria-labelledby="h-t">
       <PageHeader title="Historique récent" subtitle="Les 50 dernières opérations de votre commerce." />

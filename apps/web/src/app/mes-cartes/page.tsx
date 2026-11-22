@@ -1,7 +1,8 @@
 'use client';
 import { ChevronRight, CreditCard, UserRound } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { useRealtime } from '@/lib/realtime';
 import { api } from '@/lib/api';
 import { useMe } from '@/lib/useMe';
 import { CardView, LoyaltyCardFace } from '@/components/LoyaltyCard';
@@ -12,7 +13,9 @@ export default function MyCards() {
   const { me, error } = useMe('CLIENT', '/connexion');
   const [cards, setCards] = useState<CardView[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  useEffect(() => { if (me) api<CardView[]>('/v1/me/cards').then(setCards).catch(() => setErr('Impossible de charger vos cartes. Vérifiez votre connexion.')); }, [me]);
+  const load = useCallback(() => api<CardView[]>('/v1/me/cards').then((c) => { setCards(c); setErr(null); }).catch(() => setErr('Impossible de charger vos cartes. Vérifiez votre connexion.')), []);
+  useEffect(() => { if (me) load(); }, [me, load]);
+  useRealtime({ 'card.updated': () => load() }, () => { if (me) load(); });
 
   return (
     <PublicShell>

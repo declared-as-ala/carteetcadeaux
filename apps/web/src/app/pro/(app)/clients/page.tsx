@@ -1,6 +1,7 @@
 'use client';
 import { Gift, Search, Users } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { useRealtime } from '@/lib/realtime';
 import { ApiError, api, fmtDate } from '@/lib/api';
 import { Badge, EmptyState, Loading, Notice, PageHeader, Skeleton } from '@/components/ui';
 import { useProMe } from '@/lib/proContext';
@@ -13,13 +14,12 @@ export default function Clients() {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [threshold, setThreshold] = useState(10);
-  useEffect(() => {
-    const t = setTimeout(() => {
-      setErr(null);
-      api<Row[]>(`/v1/manager/customers?q=${encodeURIComponent(q)}`).then(setRows).catch((e) => setErr(e instanceof ApiError ? e.message : 'Erreur'));
-    }, q ? 250 : 0);
-    return () => clearTimeout(t);
+  const load = useCallback(() => {
+    setErr(null);
+    return api<Row[]>(`/v1/manager/customers?q=${encodeURIComponent(q)}`).then(setRows).catch((e) => setErr(e instanceof ApiError ? e.message : 'Erreur'));
   }, [q]);
+  useEffect(() => { const t = setTimeout(() => { load(); }, q ? 250 : 0); return () => clearTimeout(t); }, [q, load]);
+  useRealtime({ 'ops.created': () => { load(); } }, () => { load(); });
   useEffect(() => { api<{ threshold?: number }>(`/v1/public/merchants/${me.merchant!.slug}`).then((m) => m.threshold && setThreshold(m.threshold)).catch(() => undefined); }, [me.merchant]);
   const tz = me.merchant!.timezone;
 
