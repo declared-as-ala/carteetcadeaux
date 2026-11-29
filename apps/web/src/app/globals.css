@@ -42,7 +42,7 @@
 
 html { -webkit-text-size-adjust: 100%; scroll-padding-top: 5rem; }
 body {
-  background: var(--paper);
+  background: var(--card); /* charte : blanc = fond principal, creme = fond secondaire */
   color: var(--ink);
   font-family: var(--font-sans), system-ui, sans-serif;
   min-height: 100dvh;

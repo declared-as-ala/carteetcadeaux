@@ -189,11 +189,11 @@ export default function Scanner() {
 
           {mode === 'camera' && (
             <div>
-              <div className="relative aspect-[4/5] w-full overflow-hidden rounded-3xl bg-navy shadow-lift sm:aspect-video">
+              <div className="relative aspect-[4/5] w-full overflow-hidden rounded-3xl bg-navy shadow-lift ring-1 ring-black/5 sm:aspect-video">
                 <video ref={video} playsInline muted className="h-full w-full object-cover" aria-label="Aperçu de la caméra" />
                 {cam === 'on' && (
                   <div aria-hidden className="pointer-events-none absolute inset-0 grid place-items-center">
-                    <div className="relative aspect-square w-[68%] max-w-[300px] rounded-3xl shadow-[0_0_0_999px_rgba(11,37,69,.55)]">
+                    <div className="relative aspect-square w-[68%] max-w-[300px] rounded-3xl shadow-[0_0_0_999px_rgba(7,63,49,.55)]">
                       {['left-0 top-0 border-l-4 border-t-4 rounded-tl-3xl', 'right-0 top-0 border-r-4 border-t-4 rounded-tr-3xl', 'left-0 bottom-0 border-l-4 border-b-4 rounded-bl-3xl', 'right-0 bottom-0 border-r-4 border-b-4 rounded-br-3xl'].map((c) => <span key={c} className={`absolute h-9 w-9 border-accent ${c}`} />)}
                     </div>
                   </div>
@@ -232,31 +232,31 @@ export default function Scanner() {
 
       {card && (
         <section className="rise space-y-3" aria-labelledby="client-t">
-          <div className="panel overflow-hidden !p-0">
-            <div className="flex items-center justify-between gap-3 bg-navy px-5 py-4 text-white">
+          <div className="overflow-hidden rounded-[22px] border border-line bg-paper shadow-card">
+            <div className="flex items-start justify-between gap-3 px-5 pt-5">
               <div className="min-w-0">
-                <p className="text-xs font-semibold uppercase tracking-[.08em] text-white/60">Carte trouvée · {me.merchant!.name}</p>
-                <h2 id="client-t" className="truncate font-display text-2xl font-bold">{card.clientLabel}</h2>
+                <p className="text-xs font-bold uppercase tracking-[.06em] text-brand">Carte trouvée · {me.merchant!.name}</p>
+                <h2 id="client-t" className="mt-1 truncate text-[1.75rem] font-bold leading-tight text-brand">{card.clientLabel}</h2>
               </div>
-              <div className="shrink-0 text-right" aria-label={`${card.stampCount} tampons sur ${card.threshold}`}>
-                <p className="tnum font-display text-4xl font-bold leading-none">{card.stampCount}<span className="text-lg font-semibold text-white/60"> / {card.threshold}</span></p>
-              </div>
+              <p className="tnum shrink-0 text-right text-[1.75rem] font-bold leading-none text-ink" aria-label={`${card.stampCount} tampons sur ${card.threshold}`}>{card.stampCount}<span className="block text-xs font-bold uppercase tracking-[.06em] text-muted">sur {card.threshold} visites</span></p>
             </div>
-            <div className="space-y-3 px-5 py-4">
-              <div className="rounded-xl bg-paper p-3"><StampDots count={card.stampCount} threshold={card.threshold} size="sm" /></div>
-              <p className="flex items-center gap-2 text-[15px]"><Gift aria-hidden className="h-[18px] w-[18px] text-accent-text" /><span><strong>{card.rewardsAvailable}</strong> cadeau{card.rewardsAvailable > 1 ? 'x' : ''} disponible{card.rewardsAvailable > 1 ? 's' : ''}</span></p>
+            <div className="px-5 pb-5 pt-4">
+              <StampDots count={card.stampCount} threshold={card.threshold} size="sm" color={me.merchant!.primaryColor} />
+              <p className={`mt-4 flex items-center gap-2 rounded-xl px-3 py-2.5 text-[15px] font-semibold ${card.rewardsAvailable > 0 ? 'bg-accent-soft text-accent-text' : 'bg-white text-muted ring-1 ring-inset ring-line'}`}>
+                <Gift aria-hidden className="h-[18px] w-[18px]" />
+                <span><strong className="tnum">{card.rewardsAvailable}</strong> cadeau{card.rewardsAvailable > 1 ? 'x' : ''} disponible{card.rewardsAvailable > 1 ? 's' : ''}</span>
+              </p>
             </div>
           </div>
 
           {liveNote && <Notice tone="warn" className="feed-in">{liveNote}</Notice>}
           {phase.t === 'done' && (
-            <div role="status" className="panel rise !border-[#a7e3c8] !bg-ok-soft text-center">
-              <span aria-hidden className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-ok text-white">
-                <svg viewBox="0 0 24 24" className="check-draw h-8 w-8" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 13l4 4L19 7" /></svg>
-              </span>
-              <p className="mt-3 font-display text-xl font-bold text-ok">{phase.msg}</p>
+            <div role="status" className="panel rise text-center" style={{ ['--stamp-color' as string]: me.merchant!.primaryColor }}>
+              {/* Le tampon souriant signe la visite (charte p. 2) ; il « se pose » une fois, sans rebond inutile. */}
+              <span aria-hidden className="stamp-mark stamp-pop mx-auto h-20 w-20" />
+              <p className="mt-3 text-xl font-bold text-brand">{phase.msg}</p>
               <div className="mt-4 grid gap-2">
-                <button className="btn btn-dark btn-lg" onClick={reset}>Scanner la carte suivante</button>
+                <button className="btn btn-primary btn-lg" onClick={reset}>Scanner la carte suivante</button>
                 <button className="btn btn-ghost" onClick={() => setPhase({ t: 'idle' })}>Ajouter un autre achat sur cette carte</button>
               </div>
             </div>

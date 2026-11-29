@@ -9,14 +9,14 @@ export const metadata = { title: 'Confidentialité' };
 export default function Confidentialite() {
   const sections: [string, React.ReactNode][] = [
     ['Ce que nous collectons', 'Votre adresse e-mail vérifiée, votre prénom (facultatif) et les données nécessaires à la fidélité : cartes, tampons, cadeaux et historique des opérations (date, type, auteur de la validation). Ni téléphone, ni date de naissance, ni adresse postale.'],
-    ['Pourquoi', 'Gérer votre carte de fidélité, vous reconnaître d’un téléphone à l’autre et sécuriser le service. Les e-mails envoyés sont uniquement des e-mails de service (code de connexion). Aucune publicité n’est envoyée.'],
+    ['Pourquoi', 'Gérer votre carte de fidélité, vous reconnaître d’un téléphone à l’autre et sécuriser le service. Les e-mails envoyés sont uniquement des e-mails de service (définition ou réinitialisation du mot de passe, invitations). Aucune publicité n’est envoyée.'],
     ['Qui voit quoi', 'Chaque commerce ne voit que les clients ayant rejoint son propre programme, et jamais votre e-mail dans l’interface de validation. Vos soldes d’un commerce ne sont pas visibles par un autre.'],
     ['Vos droits', 'Accès, rectification, fermeture de compte, suppression ou anonymisation : demandez-les depuis « Mon compte » ou auprès du contact ci-dessous. Une vérification de votre identité (e-mail) est demandée avant tout traitement. La fermeture d’un compte entraîne la perte de ses cartes et cadeaux.'],
   ];
   return (
     <PublicShell>
       <p className="eyebrow">Notice d’information</p>
-      <h1 className="text-[1.9rem] font-extrabold leading-tight">Confidentialité</h1>
+      <h1 className="text-[2rem] font-bold leading-tight text-brand">Confidentialité</h1>
       <p role="note" className="notice notice-warn mt-4">Version provisoire en attente de validation par Art Vision.</p>
       <div className="mt-5 space-y-3">
         {sections.map(([t, c]) => <section key={t} className="panel"><h2 className="font-display text-lg font-bold">{t}</h2><p className="mt-1.5 text-[15px] leading-relaxed text-muted">{c}</p></section>)}

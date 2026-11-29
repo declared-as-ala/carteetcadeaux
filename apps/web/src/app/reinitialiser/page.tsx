@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import { ResetForm } from '@/components/AuthForms';
-import { PublicShell } from '@/components/PublicShell';
+import { AuthLayout } from '@/components/AuthLayout';
 import { Notice } from '@/components/ui';
 
 function Inner() {
@@ -13,10 +13,10 @@ function Inner() {
   const setup = q.get('setup') === '1';
   const [done, setDone] = useState(false);
   return (
-    <PublicShell nav={false}>
-      <div className="mx-auto max-w-md">
+    <AuthLayout space="client">
+      <div>
         <p className="eyebrow">{setup ? 'Bienvenue' : 'Mot de passe oublié'}</p>
-        <h1 className="mt-1 text-[1.9rem] font-extrabold leading-tight">{setup ? 'Définissez votre mot de passe' : 'Nouveau mot de passe'}</h1>
+        <h1 className="mt-1 text-[2rem] font-bold leading-tight text-brand">{setup ? 'Définissez votre mot de passe' : 'Nouveau mot de passe'}</h1>
         {done ? (
           <div className="mt-5 space-y-4">
             <Notice tone="ok"><CheckCircle2 aria-hidden className="mr-1 inline h-4 w-4" />Mot de passe enregistré. Vos anciennes sessions ont été fermées.</Notice>
@@ -34,7 +34,7 @@ function Inner() {
           </>
         )}
       </div>
-    </PublicShell>
+    </AuthLayout>
   );
 }
 export default function Page() { return <Suspense><Inner /></Suspense>; }

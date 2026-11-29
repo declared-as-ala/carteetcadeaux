@@ -8,9 +8,9 @@ export default function Aide() {
   return (
     <PublicShell>
       <p className="eyebrow">Aide</p>
-      <h1 className="text-[1.9rem] font-extrabold leading-tight">Comment ça marche ?</h1>
+      <h1 className="text-[2rem] font-bold leading-tight text-brand">Comment ça marche ?</h1>
       <ol className="mt-5 space-y-3">
-        {['Scannez l’affiche du commerce et confirmez votre e-mail avec un code.', 'Au comptoir, montrez le QR code de votre carte. Si la caméra ne le lit pas, donnez le code de secours.', 'Après chaque achat éligible payé, le commerçant ajoute un tampon. Un simple scan ne donne aucun tampon.', 'À 10 tampons, un cadeau est créé et votre compteur repart à zéro. Vos cadeaux sont conservés et cumulables.'].map((t, i) => (
+        {['Scannez l’affiche du commerce et créez votre compte (e-mail et mot de passe).', 'Au comptoir, montrez le QR code de votre carte. Si la caméra ne le lit pas, donnez le code de secours.', 'Après chaque achat éligible payé, le commerçant ajoute un tampon. Un simple scan ne donne aucun tampon.', 'À 10 tampons, un cadeau est créé et votre compteur repart à zéro. Vos cadeaux sont conservés et cumulables.'].map((t, i) => (
           <li key={i} className="panel flex items-start gap-4"><span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-soft font-display font-bold text-brand">{i + 1}</span><span className="pt-0.5">{t}</span></li>
         ))}
       </ol>

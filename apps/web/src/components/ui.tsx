@@ -53,7 +53,7 @@ export function PageHeader({ title, subtitle, actions, eyebrow }: { title: strin
     <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-0">
         {eyebrow && <p className="eyebrow">{eyebrow}</p>}
-        <h1 className="font-display text-2xl font-bold leading-tight sm:text-[1.75rem]">{title}</h1>
+        <h1 className="text-[1.75rem] font-bold leading-tight text-brand sm:text-[2rem]">{title}</h1>
         {subtitle && <p className="mt-1 max-w-2xl text-sm text-muted">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}

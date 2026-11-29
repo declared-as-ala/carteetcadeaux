@@ -24,7 +24,7 @@ export default function Compte() {
   return (
     <PublicShell>
       <p className="eyebrow">Mon compte</p>
-      <h1 className="text-[1.9rem] font-extrabold leading-tight">Vos informations</h1>
+      <h1 className="text-[2rem] font-bold leading-tight text-brand">Vos informations</h1>
       {!me ? <Loading><Skeleton className="mt-4 h-40" /></Loading> : (
         <div className="mt-5 space-y-5">
           <dl className="panel-flush divide-y divide-line">

@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import { ApiError, api } from '@/lib/api';
 import { LoginForm, RegisterForm } from '@/components/AuthForms';
-import { PublicShell } from '@/components/PublicShell';
+import { AuthLayout } from '@/components/AuthLayout';
 import { Notice } from '@/components/ui';
 
 function Inner() {
@@ -27,10 +27,10 @@ function Inner() {
   }
 
   return (
-    <PublicShell nav={false}>
-      <div className="mx-auto max-w-md">
+    <AuthLayout space="client">
+      <div>
         <p className="eyebrow">{create ? 'Nouvelle carte' : 'Mon espace client'}</p>
-        <h1 className="mt-1 text-[1.9rem] font-extrabold leading-tight">{create ? 'Créez votre compte' : 'Content de vous revoir'}</h1>
+        <h1 className="mt-1 text-[2rem] font-bold leading-tight text-brand">{create ? 'Créez votre compte' : 'Content de vous revoir'}</h1>
         <p className="mt-2 text-muted">
           {create ? 'Un e-mail et un mot de passe suffisent. Votre carte démarre à zéro tampon.' : 'Connectez-vous pour retrouver vos cartes et vos cadeaux tels que vous les avez laissés.'}
         </p>
@@ -49,7 +49,7 @@ function Inner() {
         )}
         {err && <Notice tone="danger" className="mt-4">{err}</Notice>}
       </div>
-    </PublicShell>
+    </AuthLayout>
   );
 }
 export default function Page() { return <Suspense><Inner /></Suspense>; }

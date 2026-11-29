@@ -22,7 +22,7 @@ export default function MyCards() {
       <div className="mb-5 flex items-end justify-between gap-3">
         <div>
           <p className="eyebrow">Mes cartes</p>
-          <h1 className="text-[1.9rem] font-extrabold leading-tight">{me?.user.firstName ? `Bonjour ${me.user.firstName}` : 'Bonjour'}</h1>
+          <h1 className="text-[2rem] font-bold leading-tight text-brand">{me?.user.firstName ? `Bonjour ${me.user.firstName}` : 'Bonjour'}</h1>
         </div>
         <Link href="/compte" className="btn btn-ghost btn-sm"><UserRound aria-hidden className="h-4 w-4" />Mon compte</Link>
       </div>
