@@ -11,7 +11,7 @@ const config: Config = {
     extend: {
       colors: Object.fromEntries(names.map((n) => [n, v(n)])),
       fontFamily: {
-        display: ['var(--font-display)', 'system-ui', 'sans-serif'],
+        display: ['var(--font-sans)', 'system-ui', 'sans-serif'],
         sans: ['var(--font-sans)', 'system-ui', 'sans-serif'],
       },
       borderRadius: { xl2: '1.25rem' },

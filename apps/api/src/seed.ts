@@ -55,7 +55,7 @@ interface DemoMerchant {
   customers: string[];
 }
 const MERCHANTS: DemoMerchant[] = [
-  { slug: 'cafe-jasmin', name: 'Café Jasmin', primary: '#0B2545', accent: '#06B6D4', offer: 'Dix cafés payés = un café offert', reward: 'Un café offert', key: 'jasmin',
+  { slug: 'cafe-jasmin', name: 'Café Jasmin', primary: '#0B5743', accent: '#E45906', offer: 'Dix cafés payés = un café offert', reward: 'Un café offert', key: 'jasmin',
     customers: ['Camille', 'Karim', 'Léa', 'Sami', 'Inès', 'Hugo'] },
   { slug: 'boulangerie-ble-dore', name: 'Boulangerie Blé Doré', primary: '#7A2E1D', accent: '#D9A441', offer: 'Dix baguettes payées = une baguette offerte', reward: 'Une baguette offerte', key: 'ble',
     customers: ['Nora', 'Yanis', 'Elsa', 'Malik', 'Jade'] },
@@ -85,7 +85,7 @@ async function seedDemo() {
 
   for (const d of MERCHANTS) {
     const m = await prisma.merchant.upsert({
-      where: { slug: d.slug }, update: { isDemo: true },
+      where: { slug: d.slug }, update: { isDemo: true, primaryColor: d.primary, accentColor: d.accent }, // demo uniquement : suit la charte
       create: {
         slug: d.slug, name: d.name, primaryColor: d.primary, accentColor: d.accent, status: 'ACTIVE', subscriptionStatus: 'TRIAL', isDemo: true, offerText: d.offer,
         termsText: `Programme de fidélité ${d.name} : un achat éligible payé = un tampon. Dix tampons = ${d.reward}. Sans expiration automatique. Le cadeau n’ajoute aucun tampon. DONNÉES DE DÉMONSTRATION.`,

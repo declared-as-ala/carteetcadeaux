@@ -28,6 +28,6 @@ describe('OpenAPI', () => {
   });
   it('est servi sur /docs-json en dehors de la production', async () => {
     const r = await (await import('supertest')).default(app.getHttpServer()).get('/docs-json').expect(200);
-    expect(r.body.info.title).toContain('Art Vision');
+    expect(r.body.info.title).toContain('Carte et Cadeaux');
   });
 });

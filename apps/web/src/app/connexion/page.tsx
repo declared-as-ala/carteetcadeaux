@@ -34,7 +34,7 @@ function Inner() {
         <p className="mt-2 text-muted">
           {create ? 'Un e-mail et un mot de passe suffisent. Votre carte démarre à zéro tampon.' : 'Connectez-vous pour retrouver vos cartes et vos cadeaux tels que vous les avez laissés.'}
         </p>
-        <div role="tablist" aria-label="Connexion ou création de compte" className="mt-5 grid grid-cols-2 rounded-2xl bg-[#e7edf6] p-1">
+        <div role="tablist" aria-label="Connexion ou création de compte" className="mt-5 grid grid-cols-2 rounded-2xl bg-[#efe9db] p-1">
           {([false, true] as const).map((c) => (
             <button key={String(c)} role="tab" aria-selected={create === c} onClick={() => { setCreate(c); setErr(null); }}
                     className={`min-h-[44px] rounded-xl text-[15px] font-semibold transition-colors ${create === c ? 'bg-card text-ink shadow-sm' : 'text-muted hover:text-ink'}`}>{c ? 'Créer un compte' : 'Se connecter'}</button>

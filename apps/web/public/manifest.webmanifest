@@ -1,12 +1,12 @@
 {
-  "name": "Carte Fidélité",
-  "short_name": "Fidélité",
-  "description": "Mes cartes de fidélité.",
+  "name": "Carte et Cadeaux",
+  "short_name": "Cadeaux",
+  "description": "Vos cartes de fidélité et vos cadeaux, dans votre poche.",
   "start_url": "/mes-cartes",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#0b2545",
+  "background_color": "#faf5e9",
+  "theme_color": "#0b5743",
   "lang": "fr",
   "icons": [
     {
@@ -17,9 +17,15 @@
     },
     {
       "src": "/logo-mark.png",
-      "sizes": "512x512",
+      "sizes": "512x506",
       "type": "image/png",
       "purpose": "any"
+    },
+    {
+      "src": "/icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

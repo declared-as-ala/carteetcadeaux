@@ -8,7 +8,7 @@ import { Dialog, EmptyState, KpiCard, Loading, Notice, PageHeader, Skeleton, Spi
 
 interface Row { id: string; slug: string; name: string; status: string; subscriptionStatus: string; cards: number; threshold?: number; isDemo?: boolean }
 const SUB: Record<string, string> = { NONE: 'Aucun', TRIAL: 'Essai', ACTIVE: 'Actif', PAST_DUE: 'Impayé', CANCELLED: 'Résilié' };
-const INIT = { slug: '', name: '', offerText: '', termsText: '', rewardLabel: '', eligibilityText: 'Un achat éligible payé', threshold: 10, managerEmail: '', timezone: 'Europe/Paris', primaryColor: '#2563eb', accentColor: '#06b6d4' };
+const INIT = { slug: '', name: '', offerText: '', termsText: '', rewardLabel: '', eligibilityText: 'Un achat éligible payé', threshold: 10, managerEmail: '', timezone: 'Europe/Paris', primaryColor: '#0b5743', accentColor: '#e45906' };
 
 export default function Commerces() {
   const [rows, setRows] = useState<Row[] | null>(null);

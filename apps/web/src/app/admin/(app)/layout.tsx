@@ -14,7 +14,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   async function logout() { await api('/v1/auth/logout', { method: 'POST' }).catch(() => undefined); setCsrf(null); location.href = '/admin/connexion'; }
   return (
     <MeCtx.Provider value={me}>
-      <AppShell brand="Carte Fidélité" sub="Administration" logo="/logo-mark.png" onLogout={logout}
+      <AppShell brand="Carte et Cadeaux" sub="Administration" logo="/logo-mark.png" onLogout={logout}
                 nav={[{ href: '/admin/commerces', label: 'Commerces', icon: <Store className="h-5 w-5" /> }, { href: '/admin/audit', label: 'Audit & support', icon: <ScrollText className="h-5 w-5" /> }, { href: '/admin/securite', label: 'Sécurité', icon: <ShieldCheck className="h-5 w-5" /> }]}>
         {children}
       </AppShell>

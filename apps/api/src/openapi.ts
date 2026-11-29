@@ -105,7 +105,7 @@ export function buildOpenApi() {
   }
   return {
     openapi: '3.0.3',
-    info: { title: 'Art Vision Fidélité API', version: '1.0.0', description: 'API REST de la plateforme de fidélité par QR code. Erreurs : `{ code, message }` (codes stables). Écritures authentifiées : en-tête `X-CSRF-Token`.' },
+    info: { title: 'Carte et Cadeaux API', version: '1.0.0', description: 'API REST de la plateforme de fidélité par QR code. Erreurs : `{ code, message }` (codes stables). Écritures authentifiées : en-tête `X-CSRF-Token`.' },
     servers: [{ url: '/api', description: 'Via le proxy de l’interface (même origine)' }, { url: 'http://localhost:4000', description: 'Direct (développement)' }],
     tags: [...new Set(ROUTES.map((r) => r.tag))].map((name) => ({ name })),
     components: { securitySchemes: { cookieAuth: { type: 'apiKey', in: 'cookie', name: 'av_session' }, csrf: { type: 'apiKey', in: 'header', name: 'X-CSRF-Token' } } },

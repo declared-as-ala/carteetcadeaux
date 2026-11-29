@@ -34,7 +34,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     allowedOrigins: (env.ALLOWED_ORIGINS ?? publicBaseUrl).split(',').map((s) => s.trim()).filter(Boolean),
     cookieSecure: env.COOKIE_SECURE ? env.COOKIE_SECURE === 'true' : nodeEnv === 'production',
     mailTransport: (env.MAIL_TRANSPORT as 'dev' | 'smtp') ?? 'dev',
-    mailFrom: env.MAIL_FROM ?? 'Art Vision <no-reply@example.invalid>',
+    mailFrom: env.MAIL_FROM ?? 'Carte et Cadeaux <no-reply@example.invalid>',
     smtp: { host: env.SMTP_HOST, port: Number(env.SMTP_PORT ?? 587), user: env.SMTP_USER, pass: env.SMTP_PASS },
     devNoRateLimit: nodeEnv === 'development' && env.DEV_NO_RATE_LIMIT === 'true',
     // Durees de session : valeurs par defaut prudentes, a valider (docs/DECISIONS.md D-07).

@@ -1,20 +1,26 @@
 'use client';
-import { Check, Gift } from 'lucide-react';
+import { Gift } from 'lucide-react';
 import QRCode from 'qrcode';
-import { useEffect, useState } from 'react';
+import { CSSProperties, useEffect, useState } from 'react';
 
-/** Progression : `threshold` pastilles numerotees ; la derniere est un cadeau. Texte alternatif complet pour lecteurs d ecran. */
-export function StampDots({ count, threshold, size = 'md' }: { count: number; threshold: number; size?: 'sm' | 'md' }) {
-  const d = size === 'sm' ? 'h-7 w-7 text-[11px]' : 'h-9 w-9 text-xs sm:h-10 sm:w-10';
+/**
+ * Progression (charte, p. 6) : le symbole souriant marque chaque visite, un cercle vide indique une visite a venir,
+ * la derniere case porte l etoile orange qui annonce la recompense. Le compteur ecrit reste lisible au premier coup d oeil.
+ */
+export function StampDots({ count, threshold, size = 'md', color }: { count: number; threshold: number; size?: 'sm' | 'md'; color?: string }) {
+  const d = size === 'sm' ? 'h-8 w-8' : 'h-10 w-10 sm:h-11 sm:w-11';
   return (
-    <ol className="grid grid-cols-5 gap-x-2 gap-y-2.5" aria-label={`${count} tampons sur ${threshold}`}>
+    <ol className="grid grid-cols-5 gap-x-2 gap-y-2.5" aria-label={`${count} tampons sur ${threshold}`} style={color ? ({ '--stamp-color': color } as CSSProperties) : undefined}>
       {Array.from({ length: threshold }, (_, i) => {
         const on = i < count, last = i === threshold - 1;
         return (
-          <li key={i} className={`${d} stamp-slot mx-auto grid place-items-center rounded-full font-bold transition-colors ${on ? 'stamp-pop bg-[var(--accent)] text-[#06222b] shadow-[0_2px_8px_-2px_rgba(0,0,0,.45),inset_0_1px_0_rgba(255,255,255,.45)]' : 'border border-dashed border-white/40 bg-white/[.06] text-white/60'}`}
-              style={on ? { animationDelay: `${i * 35}ms` } : undefined}>
-            {on ? <Check aria-hidden className="h-[55%] w-[55%]" strokeWidth={3.2} /> : last ? <Gift aria-hidden className="h-[48%] w-[48%]" /> : <span aria-hidden>{i + 1}</span>}
-            <span className="sr-only">{on ? 'tampon obtenu' : last ? 'cadeau' : 'tampon vide'}</span>
+          <li key={i} className={`${d} mx-auto`}>
+            {on
+              ? <span className="stamp-mark stamp-pop h-full w-full" style={{ animationDelay: `${i * 35}ms` }} />
+              : <span className={`grid h-full w-full place-items-center rounded-full border-2 ${last ? 'border-accent text-accent' : 'border-[color:var(--stamp-color,var(--brand))] text-transparent'} opacity-80`}>
+                  {last && <Gift aria-hidden className="h-[46%] w-[46%]" />}
+                </span>}
+            <span className="sr-only">{on ? 'visite validée' : last ? 'cadeau' : 'visite à venir'}</span>
           </li>
         );
       })}
@@ -44,56 +50,42 @@ export interface CardView {
 }
 
 /**
- * Carte de membre numerique. L identite (logo, couleurs) vient du COMMERCE ; la structure, la typographie et les etats
- * viennent du design system Art Vision. Guilloche CSS discret, reflet diagonal, pastilles numerotees.
+ * Carte de fidelite (charte « Carte et Cadeaux », p. 5-6) : surface creme, libelle en capitales, compteur ecrit
+ * « 8 visites sur 10 » puis phrase d encouragement, symboles souriants. L identite du COMMERCE (logo, couleur des
+ * tampons) est conservee ; la structure, la typographie (Noto Sans) et l etoile orange viennent de la charte.
  */
 export function LoyaltyCardFace({ card, compact }: { card: CardView; compact?: boolean }) {
   const m = card.merchant;
-  const pct = Math.min(100, Math.round((card.stampCount / card.threshold) * 100));
   const remaining = card.threshold - card.stampCount;
+  const visits = (n: number) => `${n} visite${n > 1 ? 's' : ''}`;
   return (
-    <section
-      className="relative isolate overflow-hidden rounded-[26px] p-5 text-white shadow-lift ring-1 ring-inset ring-white/15 sm:p-6"
-      style={{
-        ['--accent' as string]: m.accentColor,
-        background: `linear-gradient(145deg, color-mix(in srgb, ${m.primaryColor} 88%, white) 0%, ${m.primaryColor} 38%, color-mix(in srgb, ${m.primaryColor} 62%, black) 100%)`,
-      }}
-      aria-label={`Carte de fidélité ${m.name}`}
-    >
-      {/* guilloche + reflet */}
-      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 opacity-[.16]" style={{ backgroundImage: 'repeating-radial-gradient(circle at 100% 0%, transparent 0 11px, rgba(255,255,255,.9) 11px 12px)' }} />
-      <div aria-hidden className="pointer-events-none absolute -inset-x-10 -top-1/2 -z-10 h-full rotate-[-12deg] bg-gradient-to-b from-white/[.14] to-transparent" />
-
+    <section className="relative overflow-hidden rounded-[22px] border border-line bg-paper p-5 shadow-card sm:p-6" aria-label={`Carte de fidélité ${m.name}`}>
       <header className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           {m.logoUrl
             // eslint-disable-next-line @next/next/no-img-element
-            ? <img src={m.logoUrl} alt="" width={44} height={44} className="h-11 w-11 rounded-xl bg-white object-cover p-0.5" />
-            : <span aria-hidden className="grid h-11 w-11 place-items-center rounded-xl bg-white/15 font-display text-xl font-bold ring-1 ring-inset ring-white/25">{m.name.slice(0, 1)}</span>}
+            ? <img src={m.logoUrl} alt="" width={44} height={44} className="h-11 w-11 rounded-xl border border-line bg-white object-cover p-0.5" />
+            : <span aria-hidden className="grid h-11 w-11 place-items-center rounded-xl text-xl font-bold text-white" style={{ background: m.primaryColor }}>{m.name.slice(0, 1)}</span>}
           <div className="min-w-0">
-            <p className="truncate font-display text-xl font-bold leading-tight">{m.name}</p>
-            <p className="text-[11px] font-semibold uppercase tracking-[.14em] text-white/70">Carte de fidélité</p>
+            <p className="text-xs font-bold uppercase tracking-[.06em] text-brand">Ma carte de fidélité</p>
+            <p className="truncate text-xl font-bold leading-tight text-ink">{m.name}</p>
           </div>
         </div>
-        <span className="shrink-0 rounded-full bg-black/20 px-2.5 py-1 font-mono text-[11px] tracking-wider text-white/80" aria-label={`Carte numéro ${card.id.slice(-4)}`}>N° …{card.id.slice(-4).toUpperCase()}</span>
+        <span className="shrink-0 rounded-full border border-line bg-white px-2.5 py-1 font-mono text-[11px] tracking-wider text-muted" aria-label={`Carte numéro ${card.id.slice(-4)}`}>N° …{card.id.slice(-4).toUpperCase()}</span>
       </header>
 
-      <div className="mt-6 flex items-end justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[.12em] text-white/70">Progression</p>
-          <p className="tnum font-display text-[2.75rem] font-extrabold leading-none">{card.stampCount}<span className="text-2xl font-semibold text-white/55"> / {card.threshold}</span></p>
-        </div>
-        <p className="max-w-[11rem] text-right text-sm leading-snug text-white/85">
-          {remaining > 0 ? <>Encore <strong>{remaining}</strong> {remaining > 1 ? 'achats' : 'achat'} pour : {card.rewardLabel}</> : <>Cadeau gagné : {card.rewardLabel}</>}
+      <div className="mt-5">
+        <p className="tnum text-[1.75rem] font-bold leading-none text-brand">{card.stampCount} <span className="text-lg font-semibold text-muted">sur {card.threshold} visites</span></p>
+        <p className="mt-1.5 text-[15px] text-ink">
+          {remaining > 0 ? <>Encore <strong>{visits(remaining)}</strong> pour : {card.rewardLabel}.</> : <>Cadeau gagné : {card.rewardLabel} !</>}
         </p>
       </div>
 
-      <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-black/25" role="presentation"><div className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-500 ease-out" style={{ width: `${pct}%` }} /></div>
-      <div className="mt-5"><StampDots count={card.stampCount} threshold={card.threshold} size={compact ? 'sm' : 'md'} /></div>
+      <div className={compact ? 'mt-4' : 'mt-5'}><StampDots count={card.stampCount} threshold={card.threshold} size={compact ? 'sm' : 'md'} color={m.primaryColor} /></div>
 
-      <footer className="mt-5 flex items-center justify-between rounded-2xl bg-black/20 px-4 py-3 ring-1 ring-inset ring-white/10">
-        <span className="flex items-center gap-2 text-sm font-medium text-white/85"><Gift aria-hidden className="h-4 w-4" />Cadeaux disponibles</span>
-        <strong className="tnum font-display text-2xl font-bold" aria-label={`${card.rewardsAvailable} cadeaux disponibles`}>{card.rewardsAvailable}</strong>
+      <footer className={`mt-5 flex items-center justify-between rounded-2xl px-4 py-3 ${card.rewardsAvailable > 0 ? 'bg-accent-soft text-accent-text ring-1 ring-inset ring-[#f6c9a8]' : 'bg-white text-muted ring-1 ring-inset ring-line'}`}>
+        <span className="flex items-center gap-2 text-sm font-bold"><Gift aria-hidden className="h-4 w-4" />Cadeaux disponibles</span>
+        <strong className="tnum text-2xl font-bold" aria-label={`${card.rewardsAvailable} cadeaux disponibles`}>{card.rewardsAvailable}</strong>
       </footer>
     </section>
   );

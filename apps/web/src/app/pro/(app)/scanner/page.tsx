@@ -176,7 +176,7 @@ export default function Scanner() {
       {!card && (
         <section aria-labelledby="scan-t" className="rise">
           <h1 id="scan-t" className="sr-only">Scanner une carte</h1>
-          <div role="tablist" aria-label="Mode de recherche" className="mb-4 grid grid-cols-2 rounded-2xl bg-[#e7edf6] p-1">
+          <div role="tablist" aria-label="Mode de recherche" className="mb-4 grid grid-cols-2 rounded-2xl bg-[#efe9db] p-1">
             {(['camera', 'code'] as const).map((m) => (
               <button key={m} role="tab" aria-selected={mode === m}
                       className={`flex min-h-[48px] items-center justify-center gap-2 rounded-xl text-[15px] font-semibold transition-colors ${mode === m ? 'bg-card text-ink shadow-sm' : 'text-muted hover:text-ink'}`}
@@ -243,7 +243,7 @@ export default function Scanner() {
               </div>
             </div>
             <div className="space-y-3 px-5 py-4">
-              <div className="rounded-xl bg-[#0f2f58] p-3"><StampDots count={card.stampCount} threshold={card.threshold} size="sm" /></div>
+              <div className="rounded-xl bg-paper p-3"><StampDots count={card.stampCount} threshold={card.threshold} size="sm" /></div>
               <p className="flex items-center gap-2 text-[15px]"><Gift aria-hidden className="h-[18px] w-[18px] text-accent-text" /><span><strong>{card.rewardsAvailable}</strong> cadeau{card.rewardsAvailable > 1 ? 'x' : ''} disponible{card.rewardsAvailable > 1 ? 's' : ''}</span></p>
             </div>
           </div>

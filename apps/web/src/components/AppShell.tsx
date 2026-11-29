@@ -51,7 +51,7 @@ export function AppShell({ brand, sub, logo, badge, nav, onLogout, accent, child
       </aside>
 
       {/* En-tete mobile */}
-      <header className="sticky top-0 z-20 border-b border-line bg-card/95 pt-[var(--safe-top)] backdrop-blur lg:hidden">
+      <header className="material sticky top-0 z-20 border-b border-line/70 pt-[var(--safe-top)] lg:hidden">
         <div className="mx-auto flex h-14 max-w-3xl items-center gap-3 px-4">
           {logo ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={logo} alt="" aria-hidden width={32} height={32} className="h-8 w-8 shrink-0 rounded-lg" /> : <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-sm font-bold text-white" style={{ background: accent ?? 'var(--brand)' }}>{initial}</span>}
           <div className="min-w-0 flex-1">
@@ -66,7 +66,7 @@ export function AppShell({ brand, sub, logo, badge, nav, onLogout, accent, child
       <main id="contenu" className="mx-auto w-full max-w-6xl px-4 pb-[calc(88px+var(--safe-bottom))] pt-5 lg:px-8 lg:pb-10 lg:pt-8">{children}</main>
 
       {/* Navigation basse mobile */}
-      <nav aria-label="Navigation principale" className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-card/95 pb-[var(--safe-bottom)] backdrop-blur lg:hidden">
+      <nav aria-label="Navigation principale" className="material material-bottom fixed inset-x-0 bottom-0 z-20 pb-[var(--safe-bottom)] lg:hidden">
         <ul className="mx-auto flex max-w-3xl">
           {primary.map((n) => (
             <li key={n.href} className="flex-1">

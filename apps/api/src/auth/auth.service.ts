@@ -130,8 +130,8 @@ export class AuthService {
     const url = `${this.cfg.publicBaseUrl}/reinitialiser?token=${token}${purpose === 'SETUP' ? '&setup=1' : ''}`;
     const validity = ttl >= 1440 ? `${Math.round(ttl / 1440)} jours` : ttl >= 60 ? `${Math.round(ttl / 60)} heures` : `${ttl} minutes`;
     const text = purpose === 'RESET'
-      ? `Vous avez demandé à réinitialiser votre mot de passe Carte Fidélité.\n\nChoisissez un nouveau mot de passe : ${url}\n\nCe lien est valable ${validity} et ne peut être utilisé qu’une seule fois. Si vous n’êtes pas à l’origine de cette demande, ignorez ce message : votre mot de passe actuel reste valable.`
-      : `${context?.merchantName ? `Vous avez été invité(e) à rejoindre ${context.merchantName} (${context.role === 'MANAGER' ? 'gérant' : 'salarié'}) sur Carte Fidélité.\n\n` : 'Bienvenue sur Carte Fidélité.\n\n'}Définissez votre mot de passe : ${url}\n\nCe lien est valable ${validity} et ne peut être utilisé qu’une seule fois.`;
+      ? `Vous avez demandé à réinitialiser votre mot de passe Carte et Cadeaux.\n\nChoisissez un nouveau mot de passe : ${url}\n\nCe lien est valable ${validity} et ne peut être utilisé qu’une seule fois. Si vous n’êtes pas à l’origine de cette demande, ignorez ce message : votre mot de passe actuel reste valable.`
+      : `${context?.merchantName ? `Vous avez été invité(e) à rejoindre ${context.merchantName} (${context.role === 'MANAGER' ? 'gérant' : 'salarié'}) sur Carte et Cadeaux.\n\n` : 'Bienvenue sur Carte et Cadeaux.\n\n'}Définissez votre mot de passe : ${url}\n\nCe lien est valable ${validity} et ne peut être utilisé qu’une seule fois.`;
     await this.mail.send({ to, subject: purpose === 'RESET' ? 'Réinitialisation de votre mot de passe' : 'Définissez votre mot de passe', text });
   }
 
@@ -192,7 +192,7 @@ export class AuthService {
     } else {
       await this.mail.send({
         to: user.email, subject: `Invitation : ${merchantName}`,
-        text: `Vous avez été invité(e) à rejoindre ${merchantName} (${role === 'MANAGER' ? 'gérant' : 'salarié'}) sur Carte Fidélité.\n\nConnectez-vous avec votre mot de passe habituel : ${this.cfg.publicBaseUrl}/pro/connexion`,
+        text: `Vous avez été invité(e) à rejoindre ${merchantName} (${role === 'MANAGER' ? 'gérant' : 'salarié'}) sur Carte et Cadeaux.\n\nConnectez-vous avec votre mot de passe habituel : ${this.cfg.publicBaseUrl}/pro/connexion`,
       });
     }
   }
