@@ -78,7 +78,7 @@ export async function createApp(cfg: AppConfig = loadConfig()): Promise<NestExpr
   const bigJson = json({ limit: '9mb' });
   app.use(['/v1/pro/support', '/v1/admin/support'], (req: any, res: any, next: any) => bigJson(req, res, next));
   // CORS restrictif : l'interface passe par le meme domaine ; seules les origines listees sont acceptees.
-  app.enableCors({ origin: cfg.allowedOrigins, credentials: true, methods: ['GET', 'POST', 'PATCH', 'DELETE'], allowedHeaders: ['Content-Type', 'X-CSRF-Token', 'Idempotency-Key'] });
+  app.enableCors({ origin: cfg.allowedOrigins, credentials: true, methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], allowedHeaders: ['Content-Type', 'X-CSRF-Token', 'Idempotency-Key'] });
   // Defense CSRF complementaire : une ecriture avec en-tete Origin etranger est refusee.
   app.use((req: any, res: any, next: any) => {
     const origin = req.headers.origin as string | undefined;

@@ -96,7 +96,7 @@ export function BarChart({ data, label, height = 160, unit = '' }: { data: { lab
 }
 
 /** Dialogue modal accessible : focus pris puis restitue, Echap, clic exterieur, feuille basse sur mobile. */
-export function Dialog({ open, onClose, title, description, children, footer }: { open: boolean; onClose: () => void; title: string; description?: string; children?: ReactNode; footer?: ReactNode }) {
+export function Dialog({ open, onClose, title, description, children, footer, wide }: { open: boolean; onClose: () => void; title: string; description?: string; children?: ReactNode; footer?: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const prev = useRef<HTMLElement | null>(null);
   // onClose est souvent une fonction flechee recreee a chaque rendu : on la lit via une ref pour que l'effet
@@ -129,7 +129,7 @@ export function Dialog({ open, onClose, title, description, children, footer }: 
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" onMouseDown={(e) => { if (e.target === e.currentTarget) closeRef.current(); }}>
       <div aria-hidden className="absolute inset-0 bg-navy/50 backdrop-blur-[2px]" />
       <div ref={ref} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}
-           className="sheet-in relative max-h-[90dvh] w-full overflow-y-auto overscroll-contain rounded-t-3xl bg-card p-5 pb-[calc(1.25rem+var(--safe-bottom))] shadow-lift sm:max-w-md sm:rounded-3xl">
+           className={`sheet-in relative max-h-[90dvh] w-full overflow-y-auto overscroll-contain rounded-t-3xl bg-card p-5 pb-[calc(1.25rem+var(--safe-bottom))] shadow-lift sm:rounded-3xl ${wide ? 'sm:max-w-2xl' : 'sm:max-w-md'}`}>
         <h2 className="font-display text-xl font-bold">{title}</h2>
         {description && <p className="mt-1 text-sm text-muted">{description}</p>}
         {children && <div className="mt-4">{children}</div>}

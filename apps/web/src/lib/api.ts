@@ -9,7 +9,7 @@ export class ApiError extends Error {
 }
 
 let csrf: string | null = null;
-export async function uploadBinary(path: string, file: File): Promise<{ logoUrl: string }> {
+export async function uploadBinary<T = { logoUrl: string }>(path: string, file: File): Promise<T> {
   if (!csrf) await refreshMe().catch(() => undefined);
   let res: Response;
   try {
@@ -21,7 +21,7 @@ export async function uploadBinary(path: string, file: File): Promise<{ logoUrl:
 }
 export const setCsrf = (t: string | null) => { csrf = t; if (!t) closeRealtime(); };
 
-interface Opts { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: unknown; idem?: string; timeoutMs?: number }
+interface Opts { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown; idem?: string; timeoutMs?: number }
 
 export async function api<T = unknown>(path: string, o: Opts = {}): Promise<T> {
   const method = o.method ?? 'GET';

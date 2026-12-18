@@ -14,7 +14,11 @@ const nextConfig = {
     ];
   },
   async headers() {
+    // Espaces prives : jamais indexes par les moteurs de recherche.
+    const noindex = ['/admin/:p*', '/pro/:p*', '/mes-cartes/:p*', '/mes-cartes', '/compte', '/messages', '/connexion', '/reinitialiser', '/mot-de-passe-oublie', '/verifier-email', '/desinscription']
+      .map((source) => ({ source, headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }] }));
     return [
+      ...noindex,
       {
         source: '/:path*',
         headers: [

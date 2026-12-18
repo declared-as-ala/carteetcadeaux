@@ -176,3 +176,8 @@ button, a, input, select, textarea, label { touch-action: manipulation; }
   -webkit-mask: url(/stamp-body.png) center / contain no-repeat; mask: url(/stamp-body.png) center / contain no-repeat; }
 .stamp-mark::after { content: ""; position: absolute; inset: 0; background: url(/stamp-star.png) center / contain no-repeat; }
 @media (forced-colors: active) { .stamp-mark::before { background: CanvasText; } }
+
+/* Interface en arabe : Noto Sans Arabic (meme famille que la charte) et mise en page RTL native. */
+html[lang="ar"] body { font-family: var(--font-arabic), var(--font-sans), system-ui, sans-serif; }
+html[dir="rtl"] .ltr-keep { direction: ltr; unicode-bidi: isolate; }
+@media print { .no-print { display: none !important; } body { background: #fff !important; } }

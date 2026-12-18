@@ -1,44 +1,43 @@
 'use client';
-import { LifeBuoy, ScrollText } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { ApiError, api, fmtDate } from '@/lib/api';
-import { Badge, EmptyState, Loading, Notice, PageHeader, Skeleton } from '@/components/ui';
+import { AlertTriangle } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { api, fmtDate } from '@/lib/api';
+import { useRealtime } from '@/lib/realtime';
+import { ExportLink } from '@/components/kit';
+import { Badge, EmptyState, Loading, PageHeader, Skeleton } from '@/components/ui';
 
-interface Entry { id: string; action: string; createdAt: string; merchantId: string | null; actorUserId: string | null; targetType: string | null; metadata?: unknown }
-interface Merchant { id: string; name: string }
-const tone = (a: string) => (a.startsWith('merchant.status') || a.includes('revoked') ? 'warn' : a.startsWith('export') || a.startsWith('qr') ? 'cyan' : a.startsWith('operation') ? 'danger' : 'brand') as 'warn' | 'cyan' | 'danger' | 'brand';
+interface Row { id: string; action: string; createdAt: string; actor: string | null; merchant: string | null; targetType: string | null; metadata: Record<string, unknown> | null }
+const GROUPS: [string, string][] = [['', 'Toutes les actions'], ['auth.', 'Connexions et comptes'], ['merchant.', 'Commerces'], ['access.', 'Accès créés par l’admin'], ['membership.', 'Révocations'], ['invitation.', 'Invitations'], ['operation.', 'Corrections de tampons'], ['card.', 'Créations de cartes'], ['subscription.', 'Abonnements'], ['payment.', 'Paiements'], ['export.', 'Exports sensibles'], ['privacy.', 'Données personnelles'], ['alert.', 'Alertes de sécurité']];
+const LABEL: Record<string, string> = {
+  'auth.login_failed': 'Échec de connexion', 'auth.account_locked': 'Compte verrouillé', 'auth.admin_login': 'Connexion admin', 'auth.pro_login': 'Connexion pro', 'auth.admin_denied': 'Accès admin refusé',
+  'alert.card_velocity': 'Volume anormal sur une carte', 'alert.staff_volume': 'Volume anormal d’un salarié', 'operation.reversed': 'Achat annulé (correction)',
+};
 
-export default function AuditPage() {
-  const [rows, setRows] = useState<Entry[] | null>(null);
-  const [merchants, setMerchants] = useState<Merchant[]>([]);
-  const [mid, setMid] = useState('');
-  const [filter, setFilter] = useState('');
-  const [err, setErr] = useState<string | null>(null);
-  useEffect(() => { api<Merchant[]>('/v1/admin/merchants').then(setMerchants).catch(() => undefined); }, []);
-  useEffect(() => { setRows(null); api<Entry[]>(`/v1/admin/audit?limit=200${mid ? `&merchantId=${mid}` : ''}`).then(setRows).catch((e) => setErr(e instanceof ApiError ? e.message : 'Erreur')); }, [mid]);
-  const name = (id: string | null) => merchants.find((m) => m.id === id)?.name ?? '—';
-  const shown = rows?.filter((r) => !filter || r.action.includes(filter.trim()));
-
+export default function Audit() {
+  const [f, setF] = useState({ action: '', alerts: '', from: '', to: '' });
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const qs = new URLSearchParams(Object.entries({ ...f, limit: '300' }).filter(([, v]) => v)).toString();
+  const load = useCallback(() => api<Row[]>(`/v1/admin/audit?${qs}`).then(setRows).catch(() => setRows([])), [qs]);
+  useEffect(() => { load(); }, [load]);
+  useRealtime({ 'security.alert': () => load() });
   return (
     <div>
-      <PageHeader title="Audit & support" subtitle="Toute intervention sensible est tracée. Ce journal ne contient ni e-mail, ni code, ni secret." />
-      <Notice tone="info" className="mb-4"><LifeBuoy aria-hidden className="mr-1 inline h-4 w-4" />Corrections anciennes, cadeaux déjà utilisés, changement d’e-mail, demandes RGPD : suivre les procédures du runbook (jamais de modification directe en base). Les accès support sont limités au besoin réel.</Notice>
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:max-w-2xl">
-        <div><label className="label" htmlFor="am">Commerce</label><select id="am" className="field" value={mid} onChange={(e) => setMid(e.target.value)}><option value="">Tous les commerces</option>{merchants.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></div>
-        <div><label className="label" htmlFor="af">Filtrer par action</label><input id="af" className="field" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="ex. merchant.status…" autoComplete="off" spellCheck={false} /></div>
+      <PageHeader title="Audit & alertes" subtitle="Journal immuable des événements sensibles : connexions, échecs, modifications, corrections, paiements, exports et alertes d’activité inhabituelle."
+        actions={<ExportLink href={`/api/v1/admin/audit.csv?${qs}`}>Exporter CSV</ExportLink>} />
+      <div className="panel mb-4 grid gap-3 !p-4 sm:grid-cols-2 lg:grid-cols-4">
+        <select className="field" aria-label="Type d’action" value={f.action} onChange={(e) => setF({ ...f, action: e.target.value })}>{GROUPS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+        <label className="flex min-h-[44px] items-center gap-2 text-sm font-semibold"><input type="checkbox" className="h-5 w-5 accent-[var(--brand)]" checked={f.alerts === '1'} onChange={(e) => setF({ ...f, alerts: e.target.checked ? '1' : '' })} /><AlertTriangle aria-hidden className="h-4 w-4 text-warn" />Alertes uniquement</label>
+        <label className="text-xs font-bold text-muted">Du<input type="date" className="field !min-h-[40px]" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></label>
+        <label className="text-xs font-bold text-muted">Au<input type="date" className="field !min-h-[40px]" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></label>
       </div>
-      {err && <Notice tone="danger">{err}</Notice>}
-      {!rows && !err && <Loading><Skeleton className="h-48" /></Loading>}
-      {shown?.length === 0 && <EmptyState icon={<ScrollText className="h-5 w-5" />} title="Aucune entrée" />}
-      {shown && shown.length > 0 && (
-        <div className="panel-flush">
-          <table className="tbl tbl-stack">
-            <thead><tr><th scope="col">Date</th><th scope="col">Action</th><th scope="col">Commerce</th></tr></thead>
-            <tbody>{shown.map((r) => (
-              <tr key={r.id}><td data-label="Date" className="whitespace-nowrap text-muted">{fmtDate(r.createdAt)}</td><td data-label="Action"><Badge tone={tone(r.action)}>{r.action}</Badge></td><td data-label="Commerce">{name(r.merchantId)}</td></tr>
-            ))}</tbody>
-          </table>
-        </div>
+      {!rows ? <Loading><Skeleton className="h-64" /></Loading> : rows.length === 0 ? <EmptyState title="Aucun événement" /> : (
+        <div className="panel-flush"><table className="tbl tbl-stack"><thead><tr><th>Date</th><th>Événement</th><th>Acteur</th><th>Commerce</th><th>Détails</th></tr></thead>
+          <tbody>{rows.map((r) => <tr key={r.id}>
+            <td data-label="Date" className="whitespace-nowrap text-sm">{fmtDate(r.createdAt)}</td>
+            <td data-label="Événement">{r.action.startsWith('alert.') || r.action === 'auth.account_locked' ? <Badge tone="warn" dot>{LABEL[r.action] ?? r.action}</Badge> : <span>{LABEL[r.action] ?? <code className="text-[13px]">{r.action}</code>}</span>}</td>
+            <td data-label="Acteur" className="text-sm [overflow-wrap:anywhere]">{r.actor ?? '—'}</td>
+            <td data-label="Commerce" className="text-sm">{r.merchant ?? '—'}</td>
+            <td data-label="Détails" className="max-w-[18rem] truncate text-xs text-muted" title={r.metadata ? JSON.stringify(r.metadata) : ''}>{r.metadata ? JSON.stringify(r.metadata) : ''}</td></tr>)}</tbody></table></div>
       )}
     </div>
   );
