@@ -2,7 +2,7 @@ import { CanActivate, ExecutionContext, Inject, Injectable, SetMetadata, createP
 import { Reflector } from '@nestjs/core';
 import { Merchant, MemberRole, Session, User } from '@prisma/client';
 import { AppConfig } from '../config';
-import { E } from '../common/errors';
+import { AppError, E } from '../common/errors';
 import { safeEqual } from '../common/crypto';
 import { PrismaService } from '../prisma.service';
 import { AuthService } from './auth.service';
@@ -50,6 +50,11 @@ export class AuthGuard implements CanActivate {
     }
 
     const ctx: Ctx = { user: session.user, session };
+    // Mot de passe temporaire (cree par l'administration) : seules les routes « any » (profil, changement de mot de
+    // passe, deconnexion) restent accessibles tant qu'il n'a pas ete remplace. Controle cote serveur, pas seulement UI.
+    if (session.user.mustChangePassword && level !== 'any') {
+      throw new AppError(403, 'CHANGEMENT_MOT_DE_PASSE_REQUIS', 'Vous devez d’abord remplacer votre mot de passe temporaire.');
+    }
     if (level === 'any') {
       // session valide, quel que soit l espace
     } else if (level === 'client') {

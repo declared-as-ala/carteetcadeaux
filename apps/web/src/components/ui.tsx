@@ -99,14 +99,20 @@ export function BarChart({ data, label, height = 160, unit = '' }: { data: { lab
 export function Dialog({ open, onClose, title, description, children, footer }: { open: boolean; onClose: () => void; title: string; description?: string; children?: ReactNode; footer?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const prev = useRef<HTMLElement | null>(null);
+  // onClose est souvent une fonction flechee recreee a chaque rendu : on la lit via une ref pour que l'effet
+  // ci-dessous ne se relance QU'A l'ouverture. Sinon chaque frappe re-donnait le focus au premier champ
+  // (bug « le curseur revient dans le Slug ») et reinitialisait le defilement.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
     if (!open) return;
     prev.current = document.activeElement as HTMLElement | null;
     const el = ref.current!;
     const focusable = () => [...el.querySelectorAll<HTMLElement>('a[href],button:not([disabled]),input,select,textarea,[tabindex]:not([tabindex="-1"])')];
-    (focusable()[0] ?? el).focus();
+    const auto = el.querySelector<HTMLElement>('[data-autofocus]');
+    (auto ?? focusable()[0] ?? el).focus({ preventScroll: true });
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
+      if (e.key === 'Escape') { e.stopPropagation(); closeRef.current(); }
       if (e.key === 'Tab') {
         const f = focusable(); if (!f.length) return;
         const first = f[0], last = f[f.length - 1];
@@ -116,11 +122,11 @@ export function Dialog({ open, onClose, title, description, children, footer }: 
     };
     document.addEventListener('keydown', key);
     const overflow = document.body.style.overflow; document.body.style.overflow = 'hidden';
-    return () => { document.removeEventListener('keydown', key); document.body.style.overflow = overflow; prev.current?.focus?.(); };
-  }, [open, onClose]);
+    return () => { document.removeEventListener('keydown', key); document.body.style.overflow = overflow; prev.current?.focus?.({ preventScroll: true }); };
+  }, [open]);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" onMouseDown={(e) => { if (e.target === e.currentTarget) closeRef.current(); }}>
       <div aria-hidden className="absolute inset-0 bg-navy/50 backdrop-blur-[2px]" />
       <div ref={ref} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}
            className="sheet-in relative max-h-[90dvh] w-full overflow-y-auto overscroll-contain rounded-t-3xl bg-card p-5 pb-[calc(1.25rem+var(--safe-bottom))] shadow-lift sm:max-w-md sm:rounded-3xl">

@@ -1,7 +1,8 @@
-import { Body, Controller, Get, HttpCode, Inject, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, ParseUUIDPipe, Patch, Post, Req, Res } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { AppConfig } from '../config';
 import { E } from '../common/errors';
+import { AuditService } from '../common/audit.service';
 import { parse, z } from '../common/zod';
 import { PrismaService } from '../prisma.service';
 import { Access, COOKIE_NAME, CurrentCtx, Ctx } from '../auth/auth.guard';
@@ -14,6 +15,7 @@ export class AuthController {
     @Inject(AuthService) private auth: AuthService,
     @Inject(PrismaService) private prisma: PrismaService,
     @Inject('CONFIG') private cfg: AppConfig,
+    @Inject(AuditService) private audit: AuditService,
   ) {}
 
   /**
@@ -88,7 +90,7 @@ export class AuthController {
   async me(@CurrentCtx() ctx: Ctx) {
     const base = {
       kind: ctx.session.kind, csrfToken: ctx.session.csrfToken,
-      user: { firstName: ctx.user.firstName, email: ctx.user.email },
+      user: { firstName: ctx.user.firstName, lastName: ctx.user.lastName, phone: ctx.user.phone, email: ctx.user.email, locale: ctx.user.locale },
       mustChangePassword: ctx.user.mustChangePassword,
     };
     if (ctx.session.kind === 'PRO' && ctx.session.activeMerchantId) {
@@ -113,4 +115,40 @@ export class AuthController {
     return { ok: true };
   }
 
+
+  // ------------------------------------------------------------------ profil et sessions de l'utilisateur connecte
+  @Patch('me/profile')
+  @Access('any')
+  async profile(@CurrentCtx() ctx: Ctx, @Body() body: unknown) {
+    const b = parse(z.object({
+      firstName: z.string().trim().max(60).nullable(), lastName: z.string().trim().max(60).nullable(),
+      phone: z.string().trim().regex(/^[+0-9 ().-]{6,24}$/, 'téléphone invalide').nullable(), locale: z.enum(['fr', 'en', 'ar']),
+    }).partial(), body);
+    await this.prisma.user.update({ where: { id: ctx.user.id }, data: b });
+    return { ok: true };
+  }
+
+  @Get('me/sessions')
+  @Access('any')
+  async sessions(@CurrentCtx() ctx: Ctx) {
+    const rows = await this.prisma.session.findMany({ where: { userId: ctx.user.id, revokedAt: null, expiresAt: { gt: new Date() } }, orderBy: { lastSeenAt: 'desc' }, take: 50 });
+    return rows.map((x) => ({ id: x.id, kind: x.kind, createdAt: x.createdAt, lastSeenAt: x.lastSeenAt, expiresAt: x.expiresAt, userAgent: x.userAgent, current: x.id === ctx.session.id }));
+  }
+
+  @Delete('me/sessions/:id')
+  @Access('any')
+  @HttpCode(204)
+  async revokeSession(@CurrentCtx() ctx: Ctx, @Param('id', ParseUUIDPipe) id: string) {
+    const r = await this.prisma.session.updateMany({ where: { id, userId: ctx.user.id, revokedAt: null }, data: { revokedAt: new Date() } });
+    if (r.count) await this.audit.log({ actorUserId: ctx.user.id, action: 'sessions.revoked_self', metadata: { count: r.count } });
+  }
+
+  @Post('me/sessions/revoke-others')
+  @Access('any')
+  @HttpCode(200)
+  async revokeOthers(@CurrentCtx() ctx: Ctx) {
+    const r = await this.prisma.session.updateMany({ where: { userId: ctx.user.id, revokedAt: null, id: { not: ctx.session.id } }, data: { revokedAt: new Date() } });
+    await this.audit.log({ actorUserId: ctx.user.id, action: 'sessions.revoked_self', metadata: { count: r.count } });
+    return { revoked: r.count };
+  }
 }

@@ -6,7 +6,7 @@ export interface AppConfig {
   cookieSecure: boolean;
   mailTransport: 'dev' | 'smtp';
   mailFrom: string;
-  smtp: { host?: string; port: number; user?: string; pass?: string };
+  smtp: { host?: string; port: number; user?: string; pass?: string; secure?: boolean };
   /** DEV UNIQUEMENT : desactive les limitations de debit (jamais actif hors NODE_ENV=development). */
   devNoRateLimit: boolean;
   /** En-tete pose par le reverse proxy de confiance avec l IP reelle du visiteur (ex. x-client-ip). Vide = req.ip. */
@@ -37,7 +37,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     cookieSecure: env.COOKIE_SECURE ? env.COOKIE_SECURE === 'true' : nodeEnv === 'production',
     mailTransport: (env.MAIL_TRANSPORT as 'dev' | 'smtp') ?? 'dev',
     mailFrom: env.MAIL_FROM ?? 'Carte et Cadeaux <no-reply@example.invalid>',
-    smtp: { host: env.SMTP_HOST, port: Number(env.SMTP_PORT ?? 587), user: env.SMTP_USER, pass: env.SMTP_PASS },
+    smtp: { host: env.SMTP_HOST, port: Number(env.SMTP_PORT ?? 587), user: env.SMTP_USER, pass: env.SMTP_PASS,
+            secure: env.SMTP_SECURE ? env.SMTP_SECURE === 'true' : undefined },
     devNoRateLimit: nodeEnv === 'development' && env.DEV_NO_RATE_LIMIT === 'true',
     clientIpHeader: env.CLIENT_IP_HEADER?.trim().toLowerCase() || undefined,
     // Durees de session : valeurs par defaut prudentes, a valider (docs/DECISIONS.md D-07).

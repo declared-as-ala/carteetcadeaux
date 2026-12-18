@@ -8,6 +8,7 @@ import { RateLimitService } from '../common/rate-limit.service';
 import { AuditService } from '../common/audit.service';
 import { PrismaService } from '../prisma.service';
 import { PRIVILEGED_MIN_LEN, hashPassword, passwordSchema, verifyPassword } from './password';
+import { SendResult } from '../common/mail.service';
 
 export type Space = 'client' | 'pro' | 'admin';
 
@@ -72,6 +73,10 @@ export class AuthService {
           data: { failedLoginCount: fails, ...(fails >= MAX_FAILED_LOGINS ? { lockedUntil: new Date(Date.now() + LOCK_MINUTES * 60_000), failedLoginCount: 0 } : {}) },
         });
         await this.audit.log({ actorUserId: user.id, action: fails >= MAX_FAILED_LOGINS ? 'auth.account_locked' : 'auth.login_failed', metadata: { space } });
+        if (fails >= MAX_FAILED_LOGINS) await this.securityAlert(user.email, 'Votre compte a été temporairement verrouillé', [
+          `Plusieurs tentatives de connexion échouées ont été détectées. Par précaution, votre compte est verrouillé pendant ${LOCK_MINUTES} minutes.`,
+          'Si vous n’êtes pas à l’origine de ces tentatives, réinitialisez votre mot de passe dès que possible.',
+        ]);
         // Compte migre sans mot de passe : envoie discretement un lien de definition (reponse inchangee).
         if (!user.passwordHash) await this.sendPasswordLink(user.id, user.email, 'SETUP', ip).catch(() => undefined);
       } else if (!user) {
@@ -120,19 +125,34 @@ export class AuthService {
 
   // ---------------------------------------------------------------- liens a usage unique (reinitialisation / definition)
   /** Cree un lien a usage unique ; seul le hash SHA-256 est stocke. Le jeton n'est ni journalise ni renvoye par l'API. */
-  private async sendPasswordLink(userId: string, to: string, purpose: 'RESET' | 'SETUP', _ip?: string, context?: { merchantName?: string; role?: string }) {
+  async sendPasswordLink(userId: string, to: string, purpose: 'RESET' | 'SETUP', _ip?: string, context?: { merchantName?: string; role?: string }): Promise<SendResult> {
     const token = randomToken(32);
     const ttl = this.cfg.passwordTokenTtlMin[purpose];
     await this.prisma.$transaction([
-      this.prisma.passwordToken.updateMany({ where: { userId, usedAt: null }, data: { usedAt: new Date() } }), // un seul lien valide a la fois
+      this.prisma.passwordToken.updateMany({ where: { userId, usedAt: null, purpose: { in: ['RESET', 'SETUP'] } }, data: { usedAt: new Date() } }), // un seul lien valide a la fois
       this.prisma.passwordToken.create({ data: { userId, purpose, tokenHash: sha256(token), expiresAt: new Date(Date.now() + ttl * 60_000) } }),
     ]);
     const url = `${this.cfg.publicBaseUrl}/reinitialiser?token=${token}${purpose === 'SETUP' ? '&setup=1' : ''}`;
     const validity = ttl >= 1440 ? `${Math.round(ttl / 1440)} jours` : ttl >= 60 ? `${Math.round(ttl / 60)} heures` : `${ttl} minutes`;
-    const text = purpose === 'RESET'
-      ? `Vous avez demandé à réinitialiser votre mot de passe Carte et Cadeaux.\n\nChoisissez un nouveau mot de passe : ${url}\n\nCe lien est valable ${validity} et ne peut être utilisé qu’une seule fois. Si vous n’êtes pas à l’origine de cette demande, ignorez ce message : votre mot de passe actuel reste valable.`
-      : `${context?.merchantName ? `Vous avez été invité(e) à rejoindre ${context.merchantName} (${context.role === 'MANAGER' ? 'gérant' : 'salarié'}) sur Carte et Cadeaux.\n\n` : 'Bienvenue sur Carte et Cadeaux.\n\n'}Définissez votre mot de passe : ${url}\n\nCe lien est valable ${validity} et ne peut être utilisé qu’une seule fois.`;
-    await this.mail.send({ to, subject: purpose === 'RESET' ? 'Réinitialisation de votre mot de passe' : 'Définissez votre mot de passe', text });
+    const role = context?.role === 'MANAGER' ? 'gérant' : 'salarié';
+    return this.mail.deliver(to, purpose === 'RESET' ? {
+      subject: 'Réinitialisation de votre mot de passe', eyebrow: 'Sécurité', title: 'Choisissez un nouveau mot de passe',
+      paragraphs: ['Vous avez demandé à réinitialiser votre mot de passe Carte & Cadeaux.', `Ce lien est valable ${validity} et ne peut être utilisé qu’une seule fois.`, 'Si vous n’êtes pas à l’origine de cette demande, ignorez ce message : votre mot de passe actuel reste valable.'],
+      cta: { label: 'Réinitialiser mon mot de passe', url },
+    } : context?.merchantName ? {
+      subject: `Invitation : ${context.merchantName}`, eyebrow: 'Invitation', title: `Rejoignez ${context.merchantName}`,
+      paragraphs: [`Vous avez été invité(e) à rejoindre ${context.merchantName} en tant que ${role} sur Carte & Cadeaux.`, `Définissez votre mot de passe pour accéder à votre espace professionnel. Ce lien est valable ${validity} et ne peut être utilisé qu’une seule fois.`],
+      cta: { label: 'Définir mon mot de passe', url },
+    } : {
+      subject: 'Définissez votre mot de passe', eyebrow: 'Bienvenue', title: 'Bienvenue sur Carte & Cadeaux',
+      paragraphs: [`Définissez votre mot de passe pour accéder à votre compte. Ce lien est valable ${validity} et ne peut être utilisé qu’une seule fois.`],
+      cta: { label: 'Définir mon mot de passe', url },
+    });
+  }
+
+  /** Alerte de securite (verrouillage, changement de mot de passe). Ne bloque jamais le flux appelant. */
+  async securityAlert(to: string, title: string, paragraphs: string[]) {
+    await this.mail.deliver(to, { subject: `Sécurité : ${title}`, eyebrow: 'Alerte de sécurité', title, paragraphs, footnote: 'Message de service : il ne peut pas être désactivé.' }).catch(() => undefined);
   }
 
   /** « Mot de passe oublie » : reponse toujours neutre. */
@@ -142,8 +162,8 @@ export class AuthService {
     await this.limits.hit(`forgot:ip:${this.ipBucketId(ip)}`, 20, 3600);
     const user = await this.prisma.user.findUnique({ where: { normalizedEmail: email } });
     if (!user || user.status !== 'ACTIVE') return;
-    await this.sendPasswordLink(user.id, user.email, user.passwordHash ? 'RESET' : 'SETUP', ip);
-    await this.audit.log({ actorUserId: user.id, action: 'auth.password_reset_requested' });
+    const sent = await this.sendPasswordLink(user.id, user.email, user.passwordHash ? 'RESET' : 'SETUP', ip);
+    await this.audit.log({ actorUserId: user.id, action: 'auth.password_reset_requested', metadata: { delivered: sent.sent } });
   }
 
   /** Utilise un lien (reinitialisation ou definition) : jeton a usage unique, atomique, ferme toutes les sessions. */
@@ -151,7 +171,8 @@ export class AuthService {
     await this.limits.hit(`reset:ip:${this.ipBucketId(ip)}`, 20, 3600);
     const tokenHash = sha256(token);
     const row = await this.prisma.passwordToken.findUnique({ where: { tokenHash }, include: { user: true } });
-    if (!row || row.usedAt || row.expiresAt <= new Date() || row.user.status !== 'ACTIVE') throw badToken();
+    // Seuls les liens RESET et SETUP permettent de definir un mot de passe (jamais un lien de verification d'e-mail).
+    if (!row || !['RESET', 'SETUP'].includes(row.purpose) || row.usedAt || row.expiresAt <= new Date() || row.user.status !== 'ACTIVE') throw badToken();
     this.checkPolicy(newPassword, row.user.isPlatformAdmin, row.user.normalizedEmail);
     const passwordHash = await hashPassword(newPassword);
     const claimed = await this.prisma.passwordToken.updateMany({ where: { id: row.id, usedAt: null, expiresAt: { gt: new Date() } }, data: { usedAt: new Date() } });
@@ -180,21 +201,22 @@ export class AuthService {
       this.prisma.session.updateMany({ where: { userId, revokedAt: null, id: { not: sessionId } }, data: { revokedAt: new Date() } }),
     ]);
     await this.audit.log({ actorUserId: userId, action: 'auth.password_changed' });
+    await this.securityAlert(user.email, 'Votre mot de passe a été modifié', ['Le mot de passe de votre compte Carte & Cadeaux vient d’être modifié. Vos autres appareils ont été déconnectés.', 'Si vous n’êtes pas à l’origine de ce changement, utilisez immédiatement « Mot de passe oublié » et contactez le support.']);
   }
 
   /** Invitation : cree le compte « coquille » si besoin et envoie le lien (ou un simple rappel de connexion). */
-  async notifyInvitation(rawEmail: string, merchantName: string, role: string) {
+  async notifyInvitation(rawEmail: string, merchantName: string, role: string): Promise<SendResult> {
     const email = normalizeEmail(rawEmail);
     let user = await this.prisma.user.findUnique({ where: { normalizedEmail: email } });
     if (!user) user = await this.prisma.user.create({ data: { email: rawEmail.trim(), normalizedEmail: email } });
     if (!user.passwordHash || !user.emailVerifiedAt) {
-      await this.sendPasswordLink(user.id, user.email, 'SETUP', undefined, { merchantName, role });
-    } else {
-      await this.mail.send({
-        to: user.email, subject: `Invitation : ${merchantName}`,
-        text: `Vous avez été invité(e) à rejoindre ${merchantName} (${role === 'MANAGER' ? 'gérant' : 'salarié'}) sur Carte et Cadeaux.\n\nConnectez-vous avec votre mot de passe habituel : ${this.cfg.publicBaseUrl}/pro/connexion`,
-      });
+      return this.sendPasswordLink(user.id, user.email, 'SETUP', undefined, { merchantName, role });
     }
+    return this.mail.deliver(user.email, {
+      subject: `Invitation : ${merchantName}`, eyebrow: 'Invitation', title: `Rejoignez ${merchantName}`,
+      paragraphs: [`Vous avez été invité(e) à rejoindre ${merchantName} (${role === 'MANAGER' ? 'gérant' : 'salarié'}) sur Carte & Cadeaux.`, 'Connectez-vous avec votre mot de passe habituel.'],
+      cta: { label: 'Accéder à l’espace pro', url: `${this.cfg.publicBaseUrl}/pro/connexion` },
+    });
   }
 
   // ---------------------------------------------------------------- sessions

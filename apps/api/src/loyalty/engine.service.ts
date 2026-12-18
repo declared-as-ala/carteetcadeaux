@@ -106,8 +106,40 @@ export class EngineService {
     }
   }
 
+  /**
+   * Detection (apres commit, sans jamais bloquer ni modifier l'operation) des volumes inhabituels :
+   *  - plus de 3 achats sur la meme carte en 10 minutes ;
+   *  - plus de 60 achats valides par le meme salarie en 10 minutes.
+   * Une alerte `alert.*` est ecrite au journal d'audit (au plus une par fenetre) et signalee au Super Admin en temps reel.
+   */
+  private async detectAnomalies(a: Actor, cardId: string) {
+    const since = new Date(Date.now() - 10 * 60_000);
+    const [perCard, perStaff] = await Promise.all([
+      this.prisma.loyaltyOperation.count({ where: { cardId, type: 'PURCHASE', createdAt: { gte: since } } }),
+      this.prisma.loyaltyOperation.count({ where: { merchantId: a.merchantId, actorUserId: a.userId, type: 'PURCHASE', createdAt: { gte: since } } }),
+    ]);
+    const window = Math.floor(Date.now() / 600_000);
+    const raise = async (kind: string, target: string, metadata: Record<string, unknown>) => {
+      const exists = await this.prisma.auditLog.findFirst({ where: { action: kind, targetId: target, createdAt: { gte: since } }, select: { id: true } });
+      if (exists) return;
+      await this.prisma.$transaction(async (tx) => {
+        await this.audit.log({ actorUserId: a.userId, merchantId: a.merchantId, action: kind, targetType: kind === 'alert.card_velocity' ? 'card' : 'user', targetId: target, metadata: { ...metadata, window } }, tx);
+        await this.outbox.enqueue(tx, { room: Rooms.admin, event: 'security.alert', payload: { kind, merchantId: a.merchantId, ...metadata } });
+      });
+      this.realtime.kick();
+    };
+    if (perCard > 3) await raise('alert.card_velocity', cardId, { purchases10min: perCard });
+    if (perStaff > 60) await raise('alert.staff_volume', a.userId, { purchases10min: perStaff });
+  }
+
   // --------------------------------------------------------------- ACHAT
   async addPurchase(a: Actor, cardId: string, key: string): Promise<OpResult> {
+    const r = await this.addPurchaseInner(a, cardId, key);
+    if (!r.replayed) this.detectAnomalies(a, cardId).catch(() => undefined);
+    return r;
+  }
+
+  private async addPurchaseInner(a: Actor, cardId: string, key: string): Promise<OpResult> {
     const hash = sha256(`PURCHASE|${cardId}`);
     return this.run(a, key, 'PURCHASE', hash, async (tx) => {
       const card = await this.lockCard(tx, cardId, a.merchantId);

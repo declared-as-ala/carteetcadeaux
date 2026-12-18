@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { EXTRA_ROUTES } from './openapi-extra';
 
 /**
  * Specification OpenAPI 3.0 de l'API, construite depuis une table de routes unique.
@@ -7,7 +8,7 @@ import { z } from 'zod';
  */
 type Access = 'public' | 'session' | 'client' | 'pro' | 'manager'  | 'admin';
 interface Route {
-  method: 'get' | 'post' | 'patch' | 'delete'; path: string; tag: string; access: Access; summary: string;
+  method: 'get' | 'post' | 'put' | 'patch' | 'delete'; path: string; tag: string; access: Access; summary: string;
   body?: z.ZodType; idem?: boolean; query?: string[]; returns?: string; binary?: string; errors?: string[];
 }
 
@@ -71,6 +72,7 @@ export const ROUTES: Route[] = [
   { method: 'get', path: '/v1/admin/merchants/{id}/qr.svg', tag: 'Admin', access: 'admin', summary: 'QR public d’inscription (SVG)', binary: 'image/svg+xml' },
   { method: 'get', path: '/v1/admin/merchants/{id}/poster.svg', tag: 'Admin', access: 'admin', summary: 'Affiche A5 personnalisable (?title=&subtitle=)', query: ['title', 'subtitle'], binary: 'image/svg+xml' },
   { method: 'get', path: '/v1/admin/audit', tag: 'Admin', access: 'admin', summary: 'Journal d’audit', query: ['merchantId', 'limit'], returns: 'AuditEntry[]' },
+  ...(EXTRA_ROUTES as Route[]),
 ];
 
 const ACCESS_TEXT: Record<Access, string> = {

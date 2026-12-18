@@ -22,7 +22,8 @@ export async function stopApp() { await app.close(); await prisma.$disconnect();
 export async function resetDb() {
   // TRUNCATE contourne les triggers de ligne (journal immuable) : reserve aux tests.
   await prisma.$executeRawUnsafe(`TRUNCATE rewards, loyalty_operations, idempotency_requests, loyalty_cards, merchant_memberships, invitations,
-    loyalty_programs, merchants, sessions, password_tokens, realtime_outbox, rate_limit_events, audit_logs, users RESTART IDENTITY CASCADE`);
+    loyalty_programs, merchants, sessions, password_tokens, realtime_outbox, rate_limit_events, audit_logs, users,
+    plans, platform_settings, contact_messages, data_requests RESTART IDENTITY CASCADE`);
   mail.captured.length = 0;
 }
 
@@ -41,14 +42,15 @@ export async function login(email: string, space: 'client' | 'pro' | 'admin' = '
   let u = await prisma.user.findUnique({ where: { normalizedEmail: normalized } });
   if (!u) u = await prisma.user.create({ data: { email: email.trim(), normalizedEmail: normalized, firstName: firstName ?? null, emailVerifiedAt: new Date() } });
   if (!u.passwordHash) await auth._setPasswordForTests(u.id, TEST_PASSWORD);
-  const r = await request(app.getHttpServer()).post('/v1/auth/login').send({ email, password: TEST_PASSWORD, space }).expect(200);
+  const r = await request(app.getHttpServer()).post('/v1/auth/login').send({ email, password: TEST_PASSWORD, space });
+  if (r.status !== 200) throw new Error(`login ${email} -> ${r.status} ${JSON.stringify(r.body)}`);
   const cookie = (r.headers['set-cookie'] as unknown as string[]).find((c) => c.startsWith('av_session='))!.split(';')[0];
   return { cookie, csrf: r.body.csrfToken, kind: r.body.kind };
 }
 
 export const loginAdmin = (email: string) => login(email, 'admin');
 
-export function api(c: Client | null, method: 'get' | 'post' | 'patch' | 'delete', url: string, idem?: string) {
+export function api(c: Client | null, method: 'get' | 'post' | 'put' | 'patch' | 'delete', url: string, idem?: string) {
   let r = request(app.getHttpServer())[method](url);
   if (c) r = r.set('Cookie', c.cookie).set('X-CSRF-Token', c.csrf);
   if (idem) r = r.set('Idempotency-Key', idem);

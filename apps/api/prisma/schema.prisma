@@ -13,12 +13,14 @@ enum UserStatus {
   ACTIVE
   CLOSED
 }
+
 enum MerchantStatus {
   PREPARATION
   ACTIVE
   SUSPENDED
   CLOSED
 }
+
 enum SubscriptionStatus {
   NONE
   TRIAL
@@ -26,33 +28,40 @@ enum SubscriptionStatus {
   PAST_DUE
   CANCELLED
 }
+
 enum MemberRole {
   STAFF
   MANAGER
 }
+
 enum MemberStatus {
   ACTIVE
   REVOKED
 }
+
 enum InvitationStatus {
   PENDING
   ACCEPTED
   REVOKED
 }
+
 enum SessionKind {
   CLIENT
   PRO
   ADMIN
 }
+
 enum CardStatus {
   ACTIVE
   CLOSED
 }
+
 enum OperationType {
   PURCHASE
   REWARD_REDEMPTION
   PURCHASE_REVERSAL
 }
+
 enum RewardStatus {
   AVAILABLE
   REDEEMED
@@ -60,25 +69,29 @@ enum RewardStatus {
 }
 
 model User {
-  id              String     @id @default(uuid()) @db.Uuid
-  email           String
-  normalizedEmail String     @unique @map("normalized_email")
-  firstName       String?    @map("first_name")
-  emailVerifiedAt DateTime?  @map("email_verified_at")
-  status          UserStatus @default(ACTIVE)
-  isPlatformAdmin Boolean    @default(false) @map("is_platform_admin")
-  passwordHash       String?   @map("password_hash")
-  passwordSetAt      DateTime? @map("password_set_at")
-  failedLoginCount   Int       @default(0) @map("failed_login_count")
-  lockedUntil        DateTime? @map("locked_until")
-  mustChangePassword Boolean   @default(false) @map("must_change_password")
-  isDemo             Boolean   @default(false) @map("is_demo")
-  createdAt       DateTime   @default(now()) @map("created_at")
+  id                 String     @id @default(uuid()) @db.Uuid
+  email              String
+  normalizedEmail    String     @unique @map("normalized_email")
+  firstName          String?    @map("first_name")
+  lastName           String?    @map("last_name")
+  phone              String?
+  locale             String     @default("fr")
+  emailVerifiedAt    DateTime?  @map("email_verified_at")
+  status             UserStatus @default(ACTIVE)
+  isPlatformAdmin    Boolean    @default(false) @map("is_platform_admin")
+  passwordHash       String?    @map("password_hash")
+  passwordSetAt      DateTime?  @map("password_set_at")
+  failedLoginCount   Int        @default(0) @map("failed_login_count")
+  lockedUntil        DateTime?  @map("locked_until")
+  mustChangePassword Boolean    @default(false) @map("must_change_password")
+  isDemo             Boolean    @default(false) @map("is_demo")
+  createdAt          DateTime   @default(now()) @map("created_at")
 
-  sessions    Session[]
-  cards       LoyaltyCard[]
-  memberships Membership[]
+  sessions       Session[]
+  cards          LoyaltyCard[]
+  memberships    Membership[]
   passwordTokens PasswordToken[]
+  inbox          InAppMessage[]
 
   @@map("users")
 }
@@ -86,7 +99,7 @@ model User {
 model PasswordToken {
   id        String    @id @default(uuid()) @db.Uuid
   userId    String    @map("user_id") @db.Uuid
-  purpose   String    // RESET | SETUP (SETUP : invitation ou nouveau compte, accepte les invitations en attente)
+  purpose   String // RESET | SETUP (SETUP : invitation ou nouveau compte, accepte les invitations en attente)
   tokenHash String    @unique @map("token_hash")
   expiresAt DateTime  @map("expires_at")
   usedAt    DateTime? @map("used_at")
@@ -143,11 +156,35 @@ model Merchant {
   offerText          String             @map("offer_text")
   termsText          String             @map("terms_text")
   createdAt          DateTime           @default(now()) @map("created_at")
+  // Fiche commerciale
+  category           String?
+  country            String             @default("FR") // FR | BE | TN
+  city               String?
+  address            String?
+  phone              String?
+  contactEmail       String?            @map("contact_email")
+  website            String?
+  archivedAt         DateTime?          @map("archived_at")
+  /// Design publie de la carte (purement graphique, jamais lie au solde) et brouillon en cours d edition.
+  cardDesign         Json?              @map("card_design")
+  cardDesignDraft    Json?              @map("card_design_draft")
+  cardDesignAt       DateTime?          @map("card_design_at")
+  /// Inscription autonome : etape atteinte (null = parcours termine ou commerce cree par l administration).
+  onboardingStep     String?            @map("onboarding_step")
+  signupSource       String             @default("ADMIN") @map("signup_source")
 
-  program     LoyaltyProgram?
-  memberships Membership[]
-  invitations Invitation[]
-  cards       LoyaltyCard[]
+  program       LoyaltyProgram?
+  memberships   Membership[]
+  invitations   Invitation[]
+  cards         LoyaltyCard[]
+  slugAliases   MerchantSlugAlias[]
+  subscriptions Subscription[]
+  notes         AdminNote[]
+  tickets       SupportTicket[]
+  assets        MerchantAsset[]
+  campaigns     Campaign[]
+  automations   Automation[]
+  coupons       Coupon[]
 
   @@map("merchants")
 }
@@ -204,22 +241,26 @@ model Invitation {
 }
 
 model LoyaltyCard {
-  id         String     @id @default(uuid()) @db.Uuid
-  merchantId String     @map("merchant_id") @db.Uuid
-  userId     String     @map("user_id") @db.Uuid
-  programId  String     @map("program_id") @db.Uuid
-  qrToken    String     @unique @map("qr_token")
-  backupCode String     @map("backup_code")
-  stampCount Int        @default(0) @map("stamp_count")
-  opSeq      Int        @default(0) @map("op_seq")
-  status     CardStatus @default(ACTIVE)
-  createdAt  DateTime   @default(now()) @map("created_at")
+  id               String     @id @default(uuid()) @db.Uuid
+  merchantId       String     @map("merchant_id") @db.Uuid
+  userId           String     @map("user_id") @db.Uuid
+  programId        String     @map("program_id") @db.Uuid
+  qrToken          String     @unique @map("qr_token")
+  backupCode       String     @map("backup_code")
+  stampCount       Int        @default(0) @map("stamp_count")
+  opSeq            Int        @default(0) @map("op_seq")
+  status           CardStatus @default(ACTIVE)
+  createdAt        DateTime   @default(now()) @map("created_at")
+  /// Consentement aux communications commerciales de CE commerce uniquement (jamais partage entre commerces).
+  marketingConsent Boolean    @default(false) @map("marketing_consent")
+  consentUpdatedAt DateTime?  @map("consent_updated_at")
 
   merchant   Merchant           @relation(fields: [merchantId], references: [id])
   user       User               @relation(fields: [userId], references: [id])
   program    LoyaltyProgram     @relation(fields: [programId, merchantId], references: [id, merchantId])
   operations LoyaltyOperation[]
   rewards    Reward[]
+  consents   ConsentEvent[]
 
   @@unique([userId, merchantId])
   @@unique([id, merchantId])
@@ -316,4 +357,445 @@ model RealtimeOutbox {
 
   @@index([publishedAt, id])
   @@map("realtime_outbox")
+}
+
+// =====================================================================================================
+// Evolutions 2026-12 (corrections + SaaS) : uniquement des AJOUTS (aucune colonne existante supprimee).
+// =====================================================================================================
+
+/// Anciennes adresses d un commerce : les QR deja imprimes continuent de fonctionner apres un changement de slug.
+model MerchantSlugAlias {
+  slug       String   @id
+  merchantId String   @map("merchant_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at")
+  merchant   Merchant @relation(fields: [merchantId], references: [id])
+
+  @@index([merchantId])
+  @@map("merchant_slug_aliases")
+}
+
+model AdminNote {
+  id         String   @id @default(uuid()) @db.Uuid
+  merchantId String   @map("merchant_id") @db.Uuid
+  authorId   String   @map("author_id") @db.Uuid
+  body       String
+  createdAt  DateTime @default(now()) @map("created_at")
+  merchant   Merchant @relation(fields: [merchantId], references: [id])
+
+  @@index([merchantId, createdAt])
+  @@map("admin_notes")
+}
+
+/// Parametres de plateforme (documents juridiques, coordonnees, essai...). Jamais de secret ici.
+model PlatformSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  @@map("platform_settings")
+}
+
+// ------------------------------------------------------------------------------------------- abonnements
+enum BillingInterval {
+  MONTHLY
+  YEARLY
+}
+
+enum SubStatus {
+  PREPARATION
+  TRIAL
+  ACTIVE
+  PENDING_PAYMENT
+  EXPIRED
+  SUSPENDED
+  CANCELLED
+}
+
+enum Currency {
+  EUR
+  TND
+}
+
+/// Offre commerciale configurable. Aucun tarif n est invente : les offres sont saisies par l administration.
+model Plan {
+  id          String          @id @default(uuid()) @db.Uuid
+  code        String          @unique
+  name        String
+  description String?
+  interval    BillingInterval
+  priceCents  Int             @map("price_cents")
+  currency    Currency
+  trialDays   Int             @default(0) @map("trial_days")
+  features    Json            @default("[]")
+  isPublic    Boolean         @default(true) @map("is_public")
+  active      Boolean         @default(true)
+  sortOrder   Int             @default(0) @map("sort_order")
+  promoLabel  String?         @map("promo_label")
+  createdAt   DateTime        @default(now()) @map("created_at")
+
+  subscriptions Subscription[]
+
+  @@map("plans")
+}
+
+model Subscription {
+  id             String          @id @default(uuid()) @db.Uuid
+  merchantId     String          @map("merchant_id") @db.Uuid
+  planId         String?         @map("plan_id") @db.Uuid
+  status         SubStatus       @default(PREPARATION)
+  interval       BillingInterval @default(MONTHLY)
+  priceCents     Int             @default(0) @map("price_cents")
+  currency       Currency        @default(EUR)
+  discountCents  Int             @default(0) @map("discount_cents")
+  discountNote   String?         @map("discount_note")
+  trialEndsAt    DateTime?       @map("trial_ends_at")
+  startAt        DateTime?       @map("start_at")
+  endAt          DateTime?       @map("end_at")
+  renewAt        DateTime?       @map("renew_at")
+  cancelledAt    DateTime?       @map("cancelled_at")
+  reminderSentAt DateTime?       @map("reminder_sent_at")
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
+
+  merchant Merchant            @relation(fields: [merchantId], references: [id])
+  plan     Plan?               @relation(fields: [planId], references: [id])
+  events   SubscriptionEvent[]
+  payments Payment[]
+  invoices Invoice[]
+
+  @@index([merchantId])
+  @@index([status, renewAt])
+  @@map("subscriptions")
+}
+
+model SubscriptionEvent {
+  id             String       @id @default(uuid()) @db.Uuid
+  subscriptionId String       @map("subscription_id") @db.Uuid
+  actorUserId    String?      @map("actor_user_id") @db.Uuid
+  kind           String
+  fromStatus     SubStatus?   @map("from_status")
+  toStatus       SubStatus?   @map("to_status")
+  metadata       Json?
+  createdAt      DateTime     @default(now()) @map("created_at")
+  subscription   Subscription @relation(fields: [subscriptionId], references: [id])
+
+  @@index([subscriptionId, createdAt])
+  @@map("subscription_events")
+}
+
+enum PaymentMethod {
+  CASH
+  TRANSFER
+  CHEQUE
+  CARD_MANUAL
+  OTHER
+}
+
+/// Paiement ENREGISTRE MANUELLEMENT (aucun prelevement automatique) : montant reellement encaisse.
+model Payment {
+  id             String        @id @default(uuid()) @db.Uuid
+  subscriptionId String        @map("subscription_id") @db.Uuid
+  merchantId     String        @map("merchant_id") @db.Uuid
+  invoiceId      String?       @map("invoice_id") @db.Uuid
+  amountCents    Int           @map("amount_cents")
+  currency       Currency
+  method         PaymentMethod
+  reference      String?
+  note           String?
+  paidAt         DateTime      @map("paid_at")
+  recordedById   String        @map("recorded_by_id") @db.Uuid
+  createdAt      DateTime      @default(now()) @map("created_at")
+  subscription   Subscription  @relation(fields: [subscriptionId], references: [id])
+  invoice        Invoice?      @relation(fields: [invoiceId], references: [id])
+
+  @@index([merchantId, paidAt])
+  @@index([paidAt])
+  @@map("payments")
+}
+
+enum InvoiceStatus {
+  ISSUED
+  PAID
+  VOID
+}
+
+model Invoice {
+  id             String        @id @default(uuid()) @db.Uuid
+  number         String        @unique
+  subscriptionId String        @map("subscription_id") @db.Uuid
+  merchantId     String        @map("merchant_id") @db.Uuid
+  amountCents    Int           @map("amount_cents")
+  currency       Currency
+  periodStart    DateTime      @map("period_start")
+  periodEnd      DateTime      @map("period_end")
+  issuedAt       DateTime      @default(now()) @map("issued_at")
+  dueAt          DateTime      @map("due_at")
+  status         InvoiceStatus @default(ISSUED)
+  label          String
+  subscription   Subscription  @relation(fields: [subscriptionId], references: [id])
+  payments       Payment[]
+
+  @@index([merchantId, issuedAt])
+  @@map("invoices")
+}
+
+// ------------------------------------------------------------------------------------------- support
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+}
+
+enum TicketPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+model SupportTicket {
+  id          String           @id @default(uuid()) @db.Uuid
+  number      Int              @unique @default(autoincrement())
+  merchantId  String           @map("merchant_id") @db.Uuid
+  createdById String           @map("created_by_id") @db.Uuid
+  subject     String
+  status      TicketStatus     @default(OPEN)
+  priority    TicketPriority   @default(NORMAL)
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+  merchant    Merchant         @relation(fields: [merchantId], references: [id])
+  messages    SupportMessage[]
+
+  @@index([merchantId, updatedAt])
+  @@index([status, updatedAt])
+  @@map("support_tickets")
+}
+
+model SupportMessage {
+  id          String              @id @default(uuid()) @db.Uuid
+  ticketId    String              @map("ticket_id") @db.Uuid
+  authorId    String              @map("author_id") @db.Uuid
+  fromSupport Boolean             @default(false) @map("from_support")
+  body        String
+  createdAt   DateTime            @default(now()) @map("created_at")
+  ticket      SupportTicket       @relation(fields: [ticketId], references: [id])
+  attachments SupportAttachment[]
+
+  @@index([ticketId, createdAt])
+  @@map("support_messages")
+}
+
+model SupportAttachment {
+  id        String         @id @default(uuid()) @db.Uuid
+  messageId String         @map("message_id") @db.Uuid
+  filename  String
+  mime      String
+  size      Int
+  data      Bytes
+  createdAt DateTime       @default(now()) @map("created_at")
+  message   SupportMessage @relation(fields: [messageId], references: [id])
+
+  @@map("support_attachments")
+}
+
+/// Fichiers du commerce (icone de tampon, image de fond, visuel de campagne). Format verifie par signature.
+model MerchantAsset {
+  id         String   @id @default(uuid()) @db.Uuid
+  merchantId String   @map("merchant_id") @db.Uuid
+  kind       String // STAMP_ICON | BACKGROUND | CAMPAIGN
+  mime       String
+  size       Int
+  data       Bytes
+  createdAt  DateTime @default(now()) @map("created_at")
+  merchant   Merchant @relation(fields: [merchantId], references: [id])
+
+  @@index([merchantId, kind])
+  @@map("merchant_assets")
+}
+
+// ------------------------------------------------------------------------------------------- marketing
+/// Historique du consentement (preuve) : une ligne par changement, jamais modifiee.
+model ConsentEvent {
+  id        String      @id @default(uuid()) @db.Uuid
+  cardId    String      @map("card_id") @db.Uuid
+  granted   Boolean
+  source    String // SIGNUP | CLIENT_SETTINGS | UNSUBSCRIBE_LINK
+  createdAt DateTime    @default(now()) @map("created_at")
+  card      LoyaltyCard @relation(fields: [cardId], references: [id])
+
+  @@index([cardId, createdAt])
+  @@map("consent_events")
+}
+
+enum CampaignStatus {
+  DRAFT
+  SCHEDULED
+  SENDING
+  SENT
+  CANCELLED
+  ARCHIVED
+}
+
+enum Channel {
+  EMAIL
+  IN_APP
+}
+
+model Campaign {
+  id            String             @id @default(uuid()) @db.Uuid
+  merchantId    String             @map("merchant_id") @db.Uuid
+  name          String
+  title         String
+  body          String
+  imageAssetId  String?            @map("image_asset_id") @db.Uuid
+  startAt       DateTime?          @map("start_at")
+  endAt         DateTime?          @map("end_at")
+  segment       String // ALL | NEW | REGULAR | INACTIVE | NEAR_REWARD | REWARD_AVAILABLE | LAST_VISIT
+  segmentParams Json?              @map("segment_params")
+  channel       Channel            @default(IN_APP)
+  status        CampaignStatus     @default(DRAFT)
+  scheduledAt   DateTime?          @map("scheduled_at")
+  sentAt        DateTime?          @map("sent_at")
+  recipients    Int                @default(0)
+  createdById   String             @map("created_by_id") @db.Uuid
+  createdAt     DateTime           @default(now()) @map("created_at")
+  updatedAt     DateTime           @updatedAt @map("updated_at")
+  merchant      Merchant           @relation(fields: [merchantId], references: [id])
+  deliveries    CampaignDelivery[]
+
+  @@index([merchantId, createdAt])
+  @@index([status, scheduledAt])
+  @@map("campaigns")
+}
+
+model CampaignDelivery {
+  id         String   @id @default(uuid()) @db.Uuid
+  campaignId String   @map("campaign_id") @db.Uuid
+  cardId     String   @map("card_id") @db.Uuid
+  channel    Channel
+  status     String // SENT | FAILED | SKIPPED_FREQUENCY
+  createdAt  DateTime @default(now()) @map("created_at")
+  campaign   Campaign @relation(fields: [campaignId], references: [id])
+
+  @@unique([campaignId, cardId])
+  @@index([cardId, createdAt])
+  @@map("campaign_deliveries")
+}
+
+model Automation {
+  id         String               @id @default(uuid()) @db.Uuid
+  merchantId String               @map("merchant_id") @db.Uuid
+  kind       String // WELCOME | INACTIVE | ONE_LEFT | REWARD_AVAILABLE | PROMO
+  enabled    Boolean              @default(false)
+  delayDays  Int                  @default(0) @map("delay_days")
+  title      String
+  body       String
+  channel    Channel              @default(IN_APP)
+  updatedAt  DateTime             @updatedAt @map("updated_at")
+  merchant   Merchant             @relation(fields: [merchantId], references: [id])
+  deliveries AutomationDelivery[]
+
+  @@unique([merchantId, kind])
+  @@map("automations")
+}
+
+model AutomationDelivery {
+  id           String     @id @default(uuid()) @db.Uuid
+  automationId String     @map("automation_id") @db.Uuid
+  cardId       String     @map("card_id") @db.Uuid
+  refKey       String     @map("ref_key") // empeche un second envoi pour le meme evenement
+  createdAt    DateTime   @default(now()) @map("created_at")
+  automation   Automation @relation(fields: [automationId], references: [id])
+
+  @@unique([automationId, cardId, refKey])
+  @@map("automation_deliveries")
+}
+
+/// Boite de reception du client : notifications de service et messages commerciaux, separes par `kind`.
+model InAppMessage {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  merchantId String?   @map("merchant_id") @db.Uuid
+  kind       String // SERVICE | MARKETING
+  title      String
+  body       String
+  createdAt  DateTime  @default(now()) @map("created_at")
+  readAt     DateTime? @map("read_at")
+  user       User      @relation(fields: [userId], references: [id])
+
+  @@index([userId, createdAt])
+  @@map("in_app_messages")
+}
+
+enum CouponStatus {
+  ACTIVE
+  PAUSED
+  ARCHIVED
+}
+
+model Coupon {
+  id           String             @id @default(uuid()) @db.Uuid
+  merchantId   String             @map("merchant_id") @db.Uuid
+  code         String
+  name         String
+  description  String?
+  conditions   String?
+  validFrom    DateTime?          @map("valid_from")
+  validTo      DateTime?          @map("valid_to")
+  maxUses      Int?               @map("max_uses")
+  perCardLimit Int?               @map("per_card_limit")
+  usedCount    Int                @default(0) @map("used_count")
+  status       CouponStatus       @default(ACTIVE)
+  createdAt    DateTime           @default(now()) @map("created_at")
+  merchant     Merchant           @relation(fields: [merchantId], references: [id])
+  redemptions  CouponRedemption[]
+
+  @@unique([merchantId, code])
+  @@map("coupons")
+}
+
+model CouponRedemption {
+  id             String   @id @default(uuid()) @db.Uuid
+  couponId       String   @map("coupon_id") @db.Uuid
+  merchantId     String   @map("merchant_id") @db.Uuid
+  cardId         String?  @map("card_id") @db.Uuid
+  actorUserId    String   @map("actor_user_id") @db.Uuid
+  idempotencyKey String   @map("idempotency_key")
+  createdAt      DateTime @default(now()) @map("created_at")
+  coupon         Coupon   @relation(fields: [couponId], references: [id])
+
+  @@unique([merchantId, idempotencyKey])
+  @@index([couponId, createdAt])
+  @@map("coupon_redemptions")
+}
+
+// ------------------------------------------------------------------------------------------- donnees personnelles / contact
+model DataRequest {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  kind        String // ACCESS | DELETION
+  status      String    @default("PENDING") // PENDING | DONE | REJECTED
+  createdAt   DateTime  @default(now()) @map("created_at")
+  processedAt DateTime? @map("processed_at")
+  processedBy String?   @map("processed_by") @db.Uuid
+  note        String?
+
+  @@index([status, createdAt])
+  @@map("data_requests")
+}
+
+model ContactMessage {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  email     String
+  company   String?
+  phone     String?
+  topic     String
+  message   String
+  status    String   @default("NEW") // NEW | HANDLED
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([status, createdAt])
+  @@map("contact_messages")
 }
