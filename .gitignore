@@ -13,3 +13,4 @@ playwright-report
 .admin-state.json
 e2e/.admin-state.json
 *.private.md
+*.private.txt

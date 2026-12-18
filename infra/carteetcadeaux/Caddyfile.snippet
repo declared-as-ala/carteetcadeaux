@@ -1,0 +1,17 @@
+
+# ── carteetcadeaux.com (projet compose « carteetcadeaux », /srv/carteetcadeaux) ──
+www.carteetcadeaux.com {
+	redir https://carteetcadeaux.com{uri} permanent
+}
+
+carteetcadeaux.com {
+	encode gzip zstd
+	# Temps reel (Socket.IO / WebSocket) : direct vers l'API (Next.js ne relaie pas les WebSocket).
+	handle /api/socket.io/* {
+		uri strip_prefix /api
+		reverse_proxy carteetcadeaux-api:4000
+	}
+	handle {
+		reverse_proxy carteetcadeaux-web:3000
+	}
+}

@@ -1,0 +1,98 @@
+# Carte et Cadeaux - production carteetcadeaux.com sur le serveur partage « server-artvision ».
+# Projet compose SEPARE (« carteetcadeaux ») ; aucune ressource du projet « art-visions » n'est modifiee.
+#  - aucun port publie sur l'hote : le Caddy existant (conteneur « proxy ») joint cc-web / cc-api par le reseau externe « web » ;
+#  - PostgreSQL dedie, uniquement sur le reseau interne du projet ;
+#  - secrets dans /srv/carteetcadeaux/.env (600, hors Git).
+# Usage (sur le serveur) : cd /srv/carteetcadeaux && docker compose up -d --build
+name: carteetcadeaux
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+services:
+  cc-postgres:
+    image: postgres:16-alpine
+    container_name: carteetcadeaux-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: cc
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD requis}
+      POSTGRES_DB: carteetcadeaux
+    volumes: [cc_pgdata:/var/lib/postgresql/data]
+    networks: [internal]
+    mem_limit: 512m
+    cpus: 1.0
+    logging: *logging
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U cc -d carteetcadeaux"], interval: 10s, timeout: 5s, retries: 12 }
+
+  cc-migrate:
+    image: carteetcadeaux-api:latest
+    build: { context: ./src, dockerfile: apps/api/Dockerfile }
+    depends_on: { cc-postgres: { condition: service_healthy } }
+    working_dir: /repo/apps/api
+    command: ["npx", "prisma", "migrate", "deploy"]
+    environment: &dbenv
+      DATABASE_URL: postgresql://cc:${DB_PASSWORD}@cc-postgres:5432/carteetcadeaux
+    networks: [internal]
+    mem_limit: 512m
+    cpus: 1.0
+    logging: *logging
+    restart: "no"
+
+  cc-api:
+    image: carteetcadeaux-api:latest
+    container_name: carteetcadeaux-api
+    restart: unless-stopped
+    depends_on: { cc-migrate: { condition: service_completed_successfully } }
+    environment:
+      <<: *dbenv
+      NODE_ENV: production
+      API_PORT: "4000"
+      APP_SECRET: ${APP_SECRET:?APP_SECRET requis}
+      PUBLIC_BASE_URL: https://carteetcadeaux.com
+      ALLOWED_ORIGINS: https://carteetcadeaux.com
+      COOKIE_SECURE: "true"
+      MAIL_TRANSPORT: ${MAIL_TRANSPORT:-dev}
+      ALLOW_DEV_MAIL: ${ALLOW_DEV_MAIL:-false}
+      MAIL_FROM: ${MAIL_FROM:-Carte et Cadeaux <no-reply@carteetcadeaux.com>}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      ALLOW_DEMO_SEED: ${ALLOW_DEMO_SEED:-false}
+    networks: [internal, web]
+    mem_limit: 768m
+    cpus: 1.5
+    logging: *logging
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/v1/public/merchants/sante').then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  cc-web:
+    image: carteetcadeaux-web:latest
+    container_name: carteetcadeaux-web
+    build: { context: ./src, dockerfile: apps/web/Dockerfile, args: { API_URL: "http://cc-api:4000" } }
+    restart: unless-stopped
+    depends_on: [cc-api]
+    networks: [internal, web]
+    mem_limit: 768m
+    cpus: 1.5
+    logging: *logging
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+
+networks:
+  internal: {}
+  web:
+    external: true
+
+volumes:
+  cc_pgdata: {}
