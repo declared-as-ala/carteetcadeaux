@@ -1,118 +1,116 @@
 'use client';
-import { Activity, Download, Gift, PackageCheck, RotateCcw, ShoppingBag, UserPlus } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { FileSpreadsheet, Info, Printer } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api, fmtDate } from '@/lib/api';
 import { useRealtime } from '@/lib/realtime';
-import { Badge, BarChart, EmptyState, KpiCard, Loading, Notice, PageHeader, Skeleton } from '@/components/ui';
-import { useProMe } from '@/lib/proContext';
+import { ExportLink, HBars, LineChart, PeriodPicker, Tabs, daysAgo, today } from '@/components/kit';
+import { Badge, KpiCard, Loading, Notice, PageHeader, Skeleton } from '@/components/ui';
 
-interface Stats { from: string; to: string; timezone: string; signups: number; purchasesValidated: number; purchasesReversed: number; rewardsEarned: number; rewardsRedeemed: number }
-interface Day { day: string; purchases: number; signups: number; rewardsEarned: number; rewardsRedeemed: number }
-interface Feed { key: string; type: string; client: string | null; stampsAfter: number; rewardCreated?: boolean; at: string }
-// Jour calendaire du navigateur (et non UTC) pour ne pas exclure les operations du soir.
-const iso = (d: Date) => new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
-const SERIES = [
-  { k: 'purchases', label: 'Achats validés' }, { k: 'signups', label: 'Inscriptions' },
-  { k: 'rewardsEarned', label: 'Cadeaux gagnés' }, { k: 'rewardsRedeemed', label: 'Cadeaux utilisés' },
-] as const;
-const PRESETS = [{ label: '7 jours', d: 6 }, { label: '30 jours', d: 29 }, { label: '90 jours', d: 89 }];
-const KIND: Record<string, { t: string; tone: 'brand' | 'ok' | 'warn' }> = { PURCHASE: { t: 'Achat validé', tone: 'brand' }, REWARD_REDEMPTION: { t: 'Cadeau utilisé', tone: 'ok' }, PURCHASE_REVERSAL: { t: 'Correction', tone: 'warn' } };
+interface Summary {
+  from: string; to: string; previous: Record<string, number | string>; totalClients: number; totalCards: number; inactiveClients: number; rewardsAvailable: number;
+  newClients: number; stamps: number; activeClients: number; regularClients: number; rewardsEarned: number; rewardsRedeemed: number;
+  avgVisits: number | null; returnRate: number | null; retentionRate: number | null; redemptionRate: number | null; avgDaysToReward: number | null; definitions: Record<string, string>;
+}
+interface Charts { weekday: { k: number; n: number }[]; hour: { k: number; n: number }[]; recurrence: { k: string; n: number }[]; daily: { day: string; stamps: number; signups: number; rewardsEarned: number; rewardsRedeemed: number }[] }
+interface Staff { userId: string; name: string; role: string; status: string; stamps: number; rewardsValidated: number; corrections: number; lastActivityAt: string | null }
+const DAYS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
 
-export default function Dashboard() {
-  const me = useProMe();
-  const [from, setFrom] = useState(iso(new Date(Date.now() - 29 * 86400000)));
-  const [to, setTo] = useState(iso(new Date()));
-  const [s, setS] = useState<Stats | null>(null);
-  const [days, setDays] = useState<Day[] | null>(null);
-  const [feed, setFeed] = useState<Feed[]>([]);
-  const [serie, setSerie] = useState<(typeof SERIES)[number]['k']>('purchases');
+function Delta({ cur, prev }: { cur: number; prev: unknown }) {
+  const p = Number(prev);
+  if (!Number.isFinite(p)) return null;
+  const d = cur - p;
+  return <span className={d > 0 ? 'text-ok' : d < 0 ? 'text-danger' : 'text-muted'}>{d > 0 ? '▲' : d < 0 ? '▼' : '='} {Math.abs(d)} vs période précédente ({p})</span>;
+}
+
+export default function Stats() {
+  const [p, setP] = useState({ from: daysAgo(29), to: today() });
+  const [tab, setTab] = useState<'kpi' | 'charts' | 'staff' | 'export'>('kpi');
+  const [s, setS] = useState<Summary | null>(null);
+  const [c, setC] = useState<Charts | null>(null);
+  const [staff, setStaff] = useState<Staff[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
-
+  const qs = `from=${p.from}&to=${p.to}`;
   const load = useCallback(() => {
-    return Promise.all([api<Stats>(`/v1/manager/stats?from=${from}&to=${to}`), api<Day[]>(`/v1/manager/stats/daily?from=${from}&to=${to}`)])
-      .then(([a, b]) => { setS(a); setDays(b); setErr(null); }).catch((e) => setErr(e instanceof ApiError ? e.message : 'Erreur'));
-  }, [from, to]);
-  useEffect(() => { setS(null); setDays(null); load(); }, [load]);
-
-  // Fil d'activite : amorce REST, puis ajouts en direct (les evenements sont dedoublonnes par operationId).
-  useEffect(() => {
-    api<{ id: string; type: string; client: string | null; stampsAfter: number; at: string }[]>('/v1/manager/operations?limit=8')
-      .then((rows) => setFeed(rows.map((r) => ({ key: r.id, type: r.type, client: r.client, stampsAfter: r.stampsAfter, at: r.at })))).catch(() => undefined);
-  }, []);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useRealtime({
-    'ops.created': (e) => {
-      setFeed((f) => (f.some((x) => x.key === e.operationId) ? f : [{ key: e.operationId, type: e.type, client: e.clientLabel, stampsAfter: e.stampsAfter, rewardCreated: e.rewardCreated, at: e.at }, ...f].slice(0, 8)));
-      clearTimeout(timer.current); timer.current = setTimeout(() => load(), 350); // KPI : relecture REST (source de verite), regroupee
-    },
-  }, () => load());
-
-  const fmt = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
-  const cur = SERIES.find((x) => x.k === serie)!;
-  const tz = me.merchant!.timezone;
+    setErr(null);
+    Promise.all([api<Summary>(`/v1/manager/insights/summary?${qs}`), api<Charts>(`/v1/manager/insights/charts?${qs}`), api<Staff[]>(`/v1/manager/insights/staff?${qs}`)])
+      .then(([a, b, d]) => { setS(a); setC(b); setStaff(d); }).catch((e) => setErr(e instanceof ApiError ? e.message : 'Erreur'));
+  }, [qs]);
+  useEffect(() => { load(); }, [load]);
+  useRealtime({ 'ops.created': () => load() });
+  const pct = (v: number | null) => (v === null ? '—' : `${v} %`);
+  const def = (k: string) => s?.definitions[k];
 
   return (
     <div>
-      <PageHeader title="Tableau de bord" subtitle="Quatre indicateurs distincts sur la période choisie, mis à jour en direct. Jours calculés dans le fuseau du commerce."
-        actions={<a className="btn btn-ghost" href={`/api/v1/manager/export.csv?from=${from}&to=${to}`}><Download aria-hidden className="h-4 w-4" />Exporter (CSV)</a>} />
-
-      <form className="panel mb-5 flex flex-wrap items-end gap-3" onSubmit={(e) => e.preventDefault()} aria-label="Période">
-        <div className="min-w-[9.5rem] flex-1"><label className="label" htmlFor="f">Du</label><input id="f" type="date" className="field" value={from} max={to} onChange={(e) => setFrom(e.target.value)} /></div>
-        <div className="min-w-[9.5rem] flex-1"><label className="label" htmlFor="t">Au (inclus)</label><input id="t" type="date" className="field" value={to} min={from} onChange={(e) => setTo(e.target.value)} /></div>
-        <div className="flex gap-2" role="group" aria-label="Périodes rapides">
-          {PRESETS.map((p) => <button key={p.d} type="button" className="btn btn-ghost btn-sm" onClick={() => { setFrom(iso(new Date(Date.now() - p.d * 86400000))); setTo(iso(new Date())); }}>{p.label}</button>)}
-        </div>
-      </form>
-
+      <PageHeader title="Statistiques" subtitle="Calculées sur vos opérations réelles, dans le fuseau horaire du commerce. Chaque indicateur indique sa méthode de calcul." />
+      <div className="panel mb-4 !p-4 no-print"><PeriodPicker from={p.from} to={p.to} onChange={setP} /></div>
       {err && <Notice tone="danger" className="mb-4">{err}</Notice>}
-
-      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {!s ? [0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-[118px]" />) : (<>
-          <KpiCard label="Inscriptions" value={s.signups} icon={<UserPlus className="h-4 w-4" />} hint="Cartes créées sur la période." />
-          <KpiCard label="Achats validés" value={s.purchasesValidated} icon={<ShoppingBag className="h-4 w-4" />} tone="cyan" hint="Achats confirmés par le personnel et non annulés." />
-          <KpiCard label="Cadeaux gagnés" value={s.rewardsEarned} icon={<Gift className="h-4 w-4" />} tone="warn" hint="Cadeaux créés au seuil (hors annulés par correction)." />
-          <KpiCard label="Cadeaux utilisés" value={s.rewardsRedeemed} icon={<PackageCheck className="h-4 w-4" />} tone="ok" hint="Cadeaux consommés au comptoir." />
-        </>)}
-      </dl>
-      {s && s.purchasesReversed > 0 && <p className="mt-3 text-sm text-muted">{s.purchasesReversed} correction{s.purchasesReversed > 1 ? 's' : ''} d’achat sur la période (déjà exclue{s.purchasesReversed > 1 ? 's' : ''} des achats validés).</p>}
-
-      <div className="mt-5 grid gap-5 lg:grid-cols-[1fr_20rem] lg:items-start">
-        <section className="panel" aria-labelledby="chart-t">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="chart-t" className="font-display text-lg font-bold">Activité par jour</h2>
-            <div role="group" aria-label="Série affichée" className="flex flex-wrap gap-1.5">
-              {SERIES.map((x) => (
-                <button key={x.k} type="button" aria-pressed={serie === x.k} onClick={() => setSerie(x.k)}
-                        className={`btn btn-sm !min-h-[44px] ${serie === x.k ? 'btn-dark' : 'btn-ghost'}`}>{x.label}</button>
-              ))}
+      <div className="no-print"><Tabs label="Statistiques" value={tab} onChange={setTab} tabs={[['kpi', 'Indicateurs'], ['charts', 'Graphiques'], ['staff', 'Salariés'], ['export', 'Exports']]} /></div>
+      {!s || !c ? <Loading><Skeleton className="h-96" /></Loading> : (
+        <>
+          {tab === 'kpi' && (
+            <div className="space-y-5">
+              <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <KpiCard label="Clients (total)" value={s.totalClients} hint={def('totalClients')} />
+                <KpiCard label="Nouveaux clients" value={s.newClients} tone="cyan" hint={def('newClients')} />
+                <KpiCard label="Clients actifs" value={s.activeClients} tone="ok" hint={def('activeClients')} />
+                <KpiCard label="Clients réguliers" value={s.regularClients} tone="ok" hint={def('regularClients')} />
+                <KpiCard label="Clients inactifs" value={s.inactiveClients} tone="warn" hint={def('inactiveClients')} />
+                <KpiCard label="Tampons distribués" value={s.stamps} hint={def('stamps')} />
+                <KpiCard label="Cadeaux gagnés" value={s.rewardsEarned} tone="cyan" hint={def('rewardsEarned')} />
+                <KpiCard label="Cadeaux utilisés" value={s.rewardsRedeemed} tone="ok" hint={def('rewardsRedeemed')} />
+                <KpiCard label="Cadeaux disponibles" value={s.rewardsAvailable} hint={def('rewardsAvailable')} />
+                <KpiCard label="Fréquence moyenne" value={s.avgVisits ?? '—'} hint={def('avgVisits')} />
+                <KpiCard label="Taux de retour" value={pct(s.returnRate)} hint={def('returnRate')} />
+                <KpiCard label="Taux de fidélisation" value={pct(s.retentionRate)} hint={def('retentionRate')} />
+                <KpiCard label="Utilisation des cadeaux" value={pct(s.redemptionRate)} hint={def('redemptionRate')} />
+                <KpiCard label="Délai moyen avant cadeau" value={s.avgDaysToReward === null ? '—' : `${s.avgDaysToReward} j`} hint={def('avgDaysToReward')} />
+              </dl>
+              <section className="panel" aria-labelledby="cmp"><h2 id="cmp" className="text-lg font-bold">Comparaison avec la période précédente</h2>
+                <p className="text-sm text-muted">Du {String(s.previous.from)} au {String(s.previous.to)} (même durée).</p>
+                <ul className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+                  {([['Nouveaux clients', s.newClients, 'newClients'], ['Tampons distribués', s.stamps, 'stamps'], ['Clients actifs', s.activeClients, 'activeClients'], ['Cadeaux utilisés', s.rewardsRedeemed, 'rewardsRedeemed']] as const).map(([l, v, k]) => (
+                    <li key={k} className="rounded-xl bg-paper px-3 py-2"><strong className="text-ink">{l} : {v}</strong><br /><Delta cur={v} prev={s.previous[k]} /></li>
+                  ))}
+                </ul></section>
             </div>
-          </div>
-          <div className="mt-4">
-            {!days ? <Loading><Skeleton className="h-40" /></Loading> : (
-              <BarChart label={`${cur.label} par jour, du ${fmt.format(new Date(from))} au ${fmt.format(new Date(to))}`} unit="" height={176}
-                        data={days.map((d) => ({ label: fmt.format(new Date(d.day)), value: d[serie] }))} />
-            )}
-          </div>
-        </section>
-
-        <section className="panel" aria-labelledby="feed-t">
-          <h2 id="feed-t" className="flex items-center gap-2 font-display text-lg font-bold"><Activity aria-hidden className="h-[18px] w-[18px] text-brand" />Activité récente</h2>
-          {feed.length === 0 && <EmptyState title="Aucune activité">Les opérations apparaîtront ici en direct.</EmptyState>}
-          <ul className="mt-2 divide-y divide-line" aria-live="polite">
-            {feed.map((f) => {
-              const k = KIND[f.type] ?? KIND.PURCHASE;
-              return (
-                <li key={f.key} className="feed-in flex items-center gap-3 py-2.5 text-sm">
-                  <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-paper text-muted">{f.type === 'PURCHASE_REVERSAL' ? <RotateCcw className="h-4 w-4" /> : f.type === 'REWARD_REDEMPTION' ? <Gift className="h-4 w-4" /> : <ShoppingBag className="h-4 w-4" />}</span>
-                  <span className="min-w-0 flex-1"><span className="block truncate font-semibold">{f.client ?? 'Client'}</span><span className="text-muted">{fmtDate(f.at, tz)}</span></span>
-                  <span className="flex flex-col items-end gap-1"><Badge tone={k.tone}>{k.t}</Badge>{f.rewardCreated && <Badge tone="cyan">Cadeau créé</Badge>}</span>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      </div>
-      <p className="mt-3 text-xs text-muted">L’export ne contient que les données de votre commerce ; il est tracé. Les cellules sont protégées contre l’injection de formules.</p>
+          )}
+          {tab === 'charts' && (
+            <div className="grid gap-5 xl:grid-cols-2">
+              <section className="panel xl:col-span-2" aria-labelledby="c1"><h2 id="c1" className="text-lg font-bold">Évolution quotidienne</h2>
+                <div className="mt-3"><LineChart title="Évolution quotidienne" labels={c.daily.map((x) => x.day)} series={[
+                  { name: 'Visites (tampons)', color: 'var(--brand)', values: c.daily.map((x) => x.stamps) },
+                  { name: 'Inscriptions', color: '#2563eb', values: c.daily.map((x) => x.signups) },
+                  { name: 'Cadeaux gagnés', color: 'var(--accent)', values: c.daily.map((x) => x.rewardsEarned) },
+                  { name: 'Cadeaux utilisés', color: '#7c3aed', values: c.daily.map((x) => x.rewardsRedeemed) }]} /></div></section>
+              <section className="panel" aria-labelledby="c2"><h2 id="c2" className="text-lg font-bold">Visites par jour de la semaine</h2><div className="mt-3"><HBars rows={c.weekday.map((w) => ({ label: DAYS[w.k - 1], value: w.n }))} /></div></section>
+              <section className="panel" aria-labelledby="c3"><h2 id="c3" className="text-lg font-bold">Récurrence des visites</h2><p className="text-xs text-muted">Nombre de clients selon leur nombre de visites sur la période.</p><div className="mt-3"><HBars rows={c.recurrence.map((r) => ({ label: `${r.k} vis.`, value: r.n }))} /></div></section>
+              <section className="panel xl:col-span-2" aria-labelledby="c4"><h2 id="c4" className="text-lg font-bold">Heures les plus fréquentées</h2>
+                {(() => { const top = [...c.hour].sort((a, b) => b.n - a.n)[0]; return top?.n ? <p className="text-sm text-muted">Pic d’affluence : <strong className="text-ink">{top.k} h – {top.k + 1} h</strong> ({top.n} visites).</p> : <p className="text-sm text-muted">Pas encore de visite sur la période.</p>; })()}
+                <div className="mt-3 grid gap-x-8 sm:grid-cols-2"><HBars rows={c.hour.slice(6, 15).map((h) => ({ label: `${h.k} h`, value: h.n }))} /><HBars rows={c.hour.slice(15, 24).map((h) => ({ label: `${h.k} h`, value: h.n }))} /></div></section>
+            </div>
+          )}
+          {tab === 'staff' && staff && (
+            <div className="panel-flush"><table className="tbl tbl-stack"><thead><tr><th>Membre</th><th>Tampons</th><th>Cadeaux validés</th><th>Corrections</th><th>Dernière activité</th></tr></thead>
+              <tbody>{staff.map((m) => <tr key={m.userId}><td data-label="Membre" className="font-semibold">{m.name} <Badge tone={m.role === 'MANAGER' ? 'brand' : 'neutral'}>{m.role === 'MANAGER' ? 'Gérant' : 'Salarié'}</Badge>{m.status !== 'ACTIVE' && <Badge tone="danger">Révoqué</Badge>}</td>
+                <td data-label="Tampons" className="tnum">{m.stamps}</td><td data-label="Cadeaux validés" className="tnum">{m.rewardsValidated}</td><td data-label="Corrections" className="tnum">{m.corrections}</td><td data-label="Dernière activité" className="text-sm text-muted">{m.lastActivityAt ? fmtDate(m.lastActivityAt) : '—'}</td></tr>)}</tbody></table>
+              <p className="px-5 py-3 text-xs text-muted">Suivi des opérations de fidélité de la période. L’historique détaillé est disponible dans « Opérations ».</p></div>
+          )}
+          {tab === 'export' && (
+            <section className="panel" aria-labelledby="ex"><h2 id="ex" className="text-lg font-bold">Exporter les statistiques</h2>
+              <p className="mt-1 text-sm text-muted">Exports de votre seul commerce, tracés dans le journal d’audit. Les listes clients ne contiennent que le prénom (jamais l’e-mail).</p>
+              <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+                {([['summary', 'Indicateurs et définitions'], ['daily', 'Évolution quotidienne'], ['customers', 'Analyse des clients'], ['staff', 'Activité des salariés']] as const).map(([k, l]) => (
+                  <li key={k} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-paper p-3"><span className="font-semibold">{l}</span>
+                    <span className="flex gap-1"><ExportLink href={`/api/v1/manager/insights/export?dataset=${k}&format=csv&${qs}`}>CSV</ExportLink><a className="btn btn-ghost btn-sm" href={`/api/v1/manager/insights/export?dataset=${k}&format=xls&${qs}`}><FileSpreadsheet aria-hidden className="h-4 w-4" />Excel</a></span></li>
+                ))}
+              </ul>
+              <button className="btn btn-primary mt-4" onClick={() => { setTab('kpi'); setTimeout(() => window.print(), 300); }}><Printer aria-hidden className="h-4 w-4" />Exporter en PDF (impression)</button>
+              <p className="hint flex items-center gap-1"><Info aria-hidden className="h-3.5 w-3.5" />Le PDF utilise l’impression du navigateur : choisissez « Enregistrer au format PDF ».</p>
+            </section>
+          )}
+        </>
+      )}
     </div>
   );
 }

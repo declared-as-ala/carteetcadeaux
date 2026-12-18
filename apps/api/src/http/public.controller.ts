@@ -185,7 +185,7 @@ export class PublicController {
   async onboarding(@CurrentCtx() ctx: Ctx) {
     const m = await this.prisma.merchant.findUniqueOrThrow({ where: { id: ctx.merchantId! }, include: { program: true } });
     return {
-      step: m.onboardingStep, steps: STEPS, emailVerified: !!ctx.user.emailVerifiedAt, status: m.status, slug: m.slug, publicUrl: `${this.cfg.publicBaseUrl}/c/${m.slug}`,
+      step: m.onboardingStep, steps: STEPS, emailVerified: !!ctx.user.emailVerifiedAt, status: m.status, slug: m.slug, signupSource: m.signupSource, publicUrl: `${this.cfg.publicBaseUrl}/c/${m.slug}`,
       program: { threshold: m.program!.threshold, rewardLabel: m.program!.rewardLabel, eligibilityText: m.program!.eligibilityText, locked: !!m.program!.activatedAt },
       merchant: { name: m.name, offerText: m.offerText, termsText: m.termsText, logoUrl: m.logoUrl, primaryColor: m.primaryColor, accentColor: m.accentColor, category: m.category, city: m.city, phone: m.phone, address: m.address },
     };

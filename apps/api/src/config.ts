@@ -14,6 +14,9 @@ export interface AppConfig {
   sessionTtlHours: { CLIENT: number; PRO: number; ADMIN: number };
   /** Duree de validite des liens de definition / reinitialisation de mot de passe (minutes). */
   passwordTokenTtlMin: { RESET: number; SETUP: number };
+  /** Plafonds d'envoi (forfait gratuit Brevo : 300 e-mails / jour). Le marketing s'arrete avant pour laisser passer les e-mails critiques. */
+  mailDailyLimit: number;
+  mailMarketingDailyLimit: number;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -44,5 +47,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     // Durees de session : valeurs par defaut prudentes, a valider (docs/DECISIONS.md D-07).
     sessionTtlHours: { CLIENT: 24 * 30, PRO: 12, ADMIN: 2 },
     passwordTokenTtlMin: { RESET: 30, SETUP: 60 * 24 * 3 },
+    mailDailyLimit: Number(env.MAIL_DAILY_LIMIT ?? 300),
+    mailMarketingDailyLimit: Number(env.MAIL_MARKETING_DAILY_LIMIT ?? 200),
   };
 }

@@ -1,4 +1,5 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { PrismaService } from '../prisma.service';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as nodemailer from 'nodemailer';
@@ -7,6 +8,7 @@ import { MailContent, renderMail } from './mail-templates';
 
 export interface Mail { to: string; subject: string; text: string; html?: string }
 export interface SendResult { sent: boolean; transport: 'smtp' | 'dev'; error?: string }
+const dayKey = () => `mail-sent:${new Date().toISOString().slice(0, 10)}`;
 
 /**
  * Adaptateur e-mail : SMTP en production (parametres UNIQUEMENT via variables d'environnement, jamais dans le code),
@@ -20,7 +22,7 @@ export class MailService {
   readonly captured: Mail[] = [];
   private smtp?: nodemailer.Transporter;
   private log = new Logger('mail');
-  constructor(@Inject('CONFIG') private cfg: AppConfig) {
+  constructor(@Inject('CONFIG') private cfg: AppConfig, @Optional() @Inject(PrismaService) private prisma?: PrismaService) {
     if (cfg.mailTransport === 'smtp') {
       const secure = cfg.smtp.secure ?? cfg.smtp.port === 465;
       this.smtp = nodemailer.createTransport({
@@ -34,6 +36,7 @@ export class MailService {
   /** Etat de la configuration (sans aucun secret) pour la page « Paramètres techniques ». */
   status() {
     return {
+      dailyLimit: this.cfg.mailDailyLimit, marketingDailyLimit: this.cfg.mailMarketingDailyLimit,
       transport: this.cfg.mailTransport, configured: this.cfg.mailTransport === 'smtp' && !!this.cfg.smtp.host,
       host: this.cfg.smtp.host ?? null, port: this.cfg.smtp.port, from: this.cfg.mailFrom,
       realDelivery: !!this.smtp,
@@ -58,11 +61,26 @@ export class MailService {
     }
   }
 
-  /** Envoi d'un modele de marque. Ne leve jamais : { sent:false } si l'envoi reel a echoue ou si aucun SMTP n'est configure. */
-  async deliver(to: string, content: MailContent): Promise<SendResult> {
+  /** E-mails reellement envoyes aujourd'hui (UTC), pour respecter le quota du fournisseur. */
+  async sentToday(): Promise<number> {
+    return this.prisma ? this.prisma.rateLimitEvent.count({ where: { bucket: dayKey() } }) : 0;
+  }
+
+  /**
+   * Envoi d'un modele de marque. Ne leve jamais : { sent:false } si l'envoi reel a echoue, si aucun SMTP n'est configure
+   * ou si le quota quotidien est atteint (QUOTA). Un e-mail `marketing` s'arrete au plafond marketing (plus bas) afin de
+   * toujours laisser passer les e-mails critiques (mot de passe, invitations, alertes de securite).
+   */
+  async deliver(to: string, content: MailContent, opts: { marketing?: boolean } = {}): Promise<SendResult> {
     const m = renderMail(content, this.cfg.publicBaseUrl);
+    if (this.smtp) {
+      const n = await this.sentToday().catch(() => 0);
+      const cap = opts.marketing ? this.cfg.mailMarketingDailyLimit : this.cfg.mailDailyLimit;
+      if (n >= cap) { this.log.warn(`quota quotidien atteint (${n}/${cap})${opts.marketing ? ' : envoi marketing differe' : ''}`); return { sent: false, transport: 'smtp', error: 'QUOTA' }; }
+    }
     try {
       await this.send({ to, subject: m.subject, text: m.text, html: m.html });
+      if (this.smtp && this.prisma) await this.prisma.rateLimitEvent.create({ data: { bucket: dayKey() } }).catch(() => undefined);
       return { sent: !!this.smtp, transport: this.smtp ? 'smtp' : 'dev' };
     } catch (e) {
       const code = (e as { code?: string })?.code ?? 'ERREUR';

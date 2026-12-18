@@ -569,7 +569,7 @@ export class AdminController {
   @Get('settings/mail')
   @Access('admin')
   async mailStatus() {
-    return { ...this.mail.status(), reachable: await this.mail.verify() };
+    return { ...this.mail.status(), reachable: await this.mail.verify(), sentToday: await this.mail.sentToday() };
   }
 
   @Post('settings/mail/test')

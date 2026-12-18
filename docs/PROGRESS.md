@@ -39,3 +39,13 @@ Aucun technique. Décisions Art Vision en attente (`DECISIONS.md`). Skills `web-
 - [x] E2E : 28 tests (client, salarié, gérant, super admin, réponse incertaine, axe-core WCAG 2.2 AA à 360/768/1280) exécutés contre le staging ; API : 75/75.
 - [x] CI émulée localement (lockfile gelé, typecheck, tests, builds) ; **workflow GitHub jamais exécuté** (pas de `act`).
 - [ ] Reste : fin de la passe E2E complète après le dernier correctif de test (manager.spec), `docs/UI_AUDIT.md`, TEST_REPORT à mettre à jour, tests iPhone/Android (`docs/PILOT_CHECKLIST.md`), audit Lighthouse/perf, Dockerfiles non « frozen-lockfile ».
+
+## Version SaaS « Carte & Cadeaux » (18-19/12/2026)
+Réalisée selon `prompt.txt` (8 phases). Points clés :
+- **Bugs** : focus du formulaire « Nouveau commerce » (le `Dialog` reprenait le focus à chaque frappe) ; slug généré + vérifié, anciens slugs conservés (`merchant_slug_aliases`) ; accès gérant créé directement (mot de passe temporaire, changement imposé côté serveur) ; client connecté qui scanne un nouveau commerce : ajout direct sans doublon ; scanner (BarcodeDetector + repli jsQR réduit, QR d'affiche détecté, coupons) ; séries statistiques mal converties de fuseau (`AT TIME ZONE 'UTC' AT TIME ZONE tz`).
+- **Sécurité** : 2FA retirée à la demande (e-mail + mot de passe uniquement) ; verrouillage + alertes e-mail ; sessions listables/révocables ; liens de vérification e-mail jamais utilisables pour changer un mot de passe ; alertes de volume anormal (`alert.*`) ; quota d'envoi Brevo (300/j, marketing plafonné à 200/j).
+- **Super Admin** : tableau de bord (données réelles, devises séparées, encaissé vs MRR estimé), commerces (recherche/filtres/tri/pagination, notes, duplication, archivage), abonnements (offres, statuts, paiements manuels, factures, CSV, rappels, impayés), support (tickets + pièces jointes), demandes (contact, RGPD), audit filtrable + CSV, paramètres techniques.
+- **Gérant** : éditeur visuel de carte (brouillon/publication, 5 états d'aperçu), supports A4/A5/A6/comptoir/carré/story (SVG/PNG/PDF), statistiques avancées (définitions publiées), clients, salariés, marketing (campagnes, automatisations, coupons, consentement), abonnement, support, démarrage guidé.
+- **Site** : accueil, tarifs (offres admin, aucun prix inventé), démo isolée, 11 pages secteurs, FAQ, contact, documents juridiques paramétrables, inscription autonome ; FR/EN/AR (RTL) ; SEO (sitemap, robots, canonical, OG, JSON-LD, noindex des espaces privés).
+- **Tests** : API 114 tests (dont `test/saas.test.ts`, 20 nouveaux), E2E `e2e/tests/saas.spec.ts` + captures `e2e/screenshots/v2`.
+- **Déploiement** : `infra/carteetcadeaux/deploy-release.sh` (sauvegarde complète, comptages avant/après, retour automatique).

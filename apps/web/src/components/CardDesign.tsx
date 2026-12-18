@@ -1,4 +1,3 @@
-'use client';
 import { Cake, Check, Coffee, Croissant, Dumbbell, Gift, Heart, Pizza, Sandwich, Scissors, Shirt, ShoppingBag, Sparkles, Star, UtensilsCrossed, WashingMachine, type LucideIcon } from 'lucide-react';
 import { CSSProperties } from 'react';
 

@@ -1,5 +1,5 @@
 'use client';
-import { Camera, Gift, Keyboard, ScanLine, WifiOff } from 'lucide-react';
+import { Camera, Gift, Keyboard, ScanLine, Ticket, WifiOff } from 'lucide-react';
 import jsQR from 'jsqr';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api, fmtDate, newKey } from '@/lib/api';
@@ -30,7 +30,13 @@ const ERR: Record<string, string> = {
   TROP_DE_DEMANDES: 'Trop d’essais. Patientez quelques minutes avant de réessayer.',
   ACCES_REFUSE: 'Votre accès professionnel n’est plus actif.',
   RESEAU: 'Connexion perdue. Rien n’a été confirmé.',
+  CHANGEMENT_MOT_DE_PASSE_REQUIS: 'Remplacez d’abord votre mot de passe temporaire.',
+  COUPON_INCONNU: 'Code promotionnel inconnu.', COUPON_INACTIF: 'Ce coupon est suspendu ou archivé.', COUPON_EXPIRE: 'Ce coupon n’est pas valable aujourd’hui.',
+  COUPON_EPUISE: 'Ce coupon a atteint son nombre maximal d’utilisations.', COUPON_DEJA_UTILISE: 'Ce client a déjà utilisé ce coupon.', CARTE_REQUISE: 'Ce coupon est limité par client : scannez d’abord sa carte.',
 };
+/** QR d'inscription du commerce (affiche : URL /c/<slug>) : ce n'est PAS la carte personnelle d'un client. */
+const isMerchantQr = (raw: string) => /^https?:\/\/[^/]+\/c\/[a-z0-9-]+\/?$/i.test(raw.trim());
+type Detector = { detect: (src: CanvasImageSource) => Promise<{ rawValue: string }[]> };
 const msg = (e: unknown) => (e instanceof ApiError ? ERR[e.code] ?? e.message : 'Erreur inattendue.');
 
 export default function Scanner() {
@@ -70,6 +76,11 @@ export default function Scanner() {
 
   const resolve = useCallback(async (body: { qr?: string; code?: string }) => {
     setResolveErr(null); setPhase({ t: 'idle' }); setConfirmed(false); setPickReward(null);
+    if (body.qr && isMerchantQr(body.qr)) {
+      setCard(null);
+      setResolveErr('Ce QR code est l’affiche d’inscription d’un commerce, pas la carte du client. Demandez au client d’ouvrir « Mes cartes » sur son téléphone et de présenter son QR personnel.');
+      return;
+    }
     try {
       const c = await api<CardInfo>('/v1/pro/cards/resolve', { method: 'POST', body });
       setCard(c); purchaseKey.current = newKey(); redeemKeys.current = {};
@@ -81,18 +92,34 @@ export default function Scanner() {
     if (!navigator.mediaDevices?.getUserMedia || !window.isSecureContext) { setCam('unavailable'); setMode('code'); return; }
     setCam('starting');
     try {
-      const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } }, audio: false });
+      const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      // Mise au point continue quand l'appareil le permet (Android).
+      const track = s.getVideoTracks()[0];
+      const caps = (track.getCapabilities?.() ?? {}) as { focusMode?: string[] };
+      if (caps.focusMode?.includes('continuous')) track.applyConstraints({ advanced: [{ focusMode: 'continuous' } as MediaTrackConstraintSet] }).catch(() => undefined);
       stream.current = s;
       const v = video.current!; v.srcObject = s; await v.play(); setCam('on');
       const canvas = document.createElement('canvas'); const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-      let last = 0;
+      const BD = (window as unknown as { BarcodeDetector?: { new (o: { formats: string[] }): Detector; getSupportedFormats?: () => Promise<string[]> } }).BarcodeDetector;
+      let detector: Detector | null = null;
+      if (BD) { try { const f = await BD.getSupportedFormats?.(); if (!f || f.includes('qr_code')) detector = new BD({ formats: ['qr_code'] }); } catch { detector = null; } }
+      let last = 0, busyFrame = false, n = 0;
+      const found = (data: string) => { stopCam(); resolve({ qr: data }); };
       const tick = (ts: number) => {
         raf.current = requestAnimationFrame(tick);
-        if (ts - last < 120 || v.readyState < 2) return; last = ts;
-        canvas.width = v.videoWidth; canvas.height = v.videoHeight; ctx.drawImage(v, 0, 0);
+        if (busyFrame || ts - last < (detector ? 90 : 140) || v.readyState < 2) return; last = ts;
+        if (detector) {
+          busyFrame = true;
+          detector.detect(v).then((codes) => { if (codes[0]?.rawValue) found(codes[0].rawValue); }).catch(() => { detector = null; }).finally(() => { busyFrame = false; });
+          return;
+        }
+        // Repli jsQR : image reduite a 720 px de large (lecture 3 a 5 fois plus rapide sur mobile), inversion une image sur deux.
+        const scale = Math.min(1, 720 / (v.videoWidth || 720));
+        canvas.width = Math.round(v.videoWidth * scale); canvas.height = Math.round(v.videoHeight * scale);
+        ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
         const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        const r = jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
-        if (r?.data) { stopCam(); resolve({ qr: r.data }); }
+        const r = jsQR(img.data, img.width, img.height, { inversionAttempts: (n++ % 2) ? 'attemptBoth' : 'dontInvert' });
+        if (r?.data) found(r.data);
       };
       raf.current = requestAnimationFrame(tick);
     } catch (e) {
@@ -227,6 +254,7 @@ export default function Scanner() {
             </form>
           )}
           {resolveErr && <Notice tone="danger" className="mt-3">{resolveErr}</Notice>}
+          <CouponPanel writable={writable} online={online} />
         </section>
       )}
 
@@ -310,9 +338,36 @@ export default function Scanner() {
             <div className="panel"><h3 className="font-display text-lg font-bold">Dernières opérations</h3>
               <ul className="mt-2 divide-y divide-line text-sm">{card.recent.map((o) => <li key={o.id} className="flex items-center justify-between gap-3 py-2.5"><span className="flex items-center gap-2">{o.type === 'PURCHASE' ? <Badge tone="brand">Achat</Badge> : o.type === 'REWARD_REDEMPTION' ? <Badge tone="ok">Cadeau utilisé</Badge> : <Badge tone="warn">Correction</Badge>}</span><span className="text-muted">{fmtDate(o.at, tz)}</span></li>)}</ul></div>
           )}
+          <CouponPanel writable={writable} online={online} cardId={card.cardId} />
           {phase.t !== 'done' && <button className="btn btn-ghost w-full" onClick={reset} disabled={busy}>Scanner une autre carte</button>}
         </section>
       )}
     </div>
+  );
+}
+
+/** Utilisation d'un coupon promotionnel (independant des tampons) : cle d'idempotence par intention, resultat confirme par le serveur. */
+function CouponPanel({ writable, online, cardId }: { writable: boolean; online: boolean; cardId?: string }) {
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [res, setRes] = useState<{ ok: boolean; t: string } | null>(null);
+  const key = useRef(newKey());
+  async function redeem(e: React.FormEvent) {
+    e.preventDefault(); setBusy(true); setRes(null);
+    try {
+      const r = await api<{ coupon: { name: string }; remaining: number | null; replayed?: boolean }>('/v1/pro/coupons/redeem', { method: 'POST', idem: key.current, body: { code, ...(cardId ? { cardId } : {}) } });
+      setRes({ ok: true, t: `Coupon « ${r.coupon.name} » validé${r.remaining !== null ? ` (reste ${r.remaining})` : ''}.` }); setCode(''); key.current = newKey();
+    } catch (x) { setRes({ ok: false, t: msg(x) }); if (!(x instanceof ApiError && x.uncertain)) key.current = newKey(); } finally { setBusy(false); }
+  }
+  return (
+    <details className="panel mt-4">
+      <summary className="flex min-h-[44px] cursor-pointer items-center gap-2 font-display text-lg font-bold"><Ticket aria-hidden className="h-5 w-5 text-accent" />Utiliser un coupon{cardId ? ' pour ce client' : ''}</summary>
+      <form className="mt-3 flex flex-col gap-2 sm:flex-row" onSubmit={redeem}>
+        <label className="sr-only" htmlFor="cpn">Code du coupon</label>
+        <input id="cpn" className="field font-mono uppercase" required minLength={3} maxLength={24} value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="CODE" autoComplete="off" />
+        <button className="btn btn-accent shrink-0" disabled={busy || !writable || !online || code.length < 3}>{busy ? <Spinner /> : null}Valider le coupon</button>
+      </form>
+      {res && <Notice tone={res.ok ? 'ok' : 'danger'} className="mt-3">{res.t}</Notice>}
+    </details>
   );
 }

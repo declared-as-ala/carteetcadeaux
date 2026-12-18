@@ -96,7 +96,9 @@ export class MarketingService {
         subject: `${merchant.name} : ${title}`, eyebrow: merchant.name, title, paragraphs: body.split(/\n+/).filter(Boolean), brandColor: merchant.primaryColor,
         cta: { label: 'Voir ma carte', url: `${this.cfg.publicBaseUrl}/mes-cartes/${r.card_id}` },
         footnote: kind === 'MARKETING' ? `Vous recevez ce message car vous avez accepté les communications de ${merchant.name}. Se désinscrire : ${this.unsubscribeUrl(r.card_id)}` : 'Message de service lié à votre carte de fidélité.',
-      });
+      }, { marketing: true });
+      // Quota d'e-mails atteint : le message reste remis dans la messagerie de la carte (aucune perte).
+      if (res.error === 'QUOTA') return true;
       return res.sent || res.transport === 'dev';
     }
     return true;

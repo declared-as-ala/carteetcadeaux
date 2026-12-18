@@ -1,56 +1,41 @@
 'use client';
-import { Gift, Search, Users } from 'lucide-react';
+import { Gift, Search, Trophy, Users } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { useRealtime } from '@/lib/realtime';
-import { ApiError, api, fmtDate } from '@/lib/api';
-import { Badge, EmptyState, Loading, Notice, PageHeader, Skeleton } from '@/components/ui';
-import { useProMe } from '@/lib/proContext';
+import { api } from '@/lib/api';
+import { ExportLink, day } from '@/components/kit';
+import { Badge, EmptyState, Loading, PageHeader, Skeleton } from '@/components/ui';
 
-interface Row { cardRef: string; firstName: string | null; stampCount: number; rewardsAvailable: number; purchases: number; joinedAt: string; lastActivityAt: string | null }
+interface C { cardRef: string; firstName: string | null; stampCount: number; cardStatus: string; joinedAt: string; lastActivityAt: string | null; visits: number; rewardsEarned: number; rewardsUsed: number; rewardsAvailable: number; marketingConsent: boolean }
 
+/** Analyse des clients du commerce : prenom et reference de carte uniquement (jamais d'e-mail). */
 export default function Clients() {
-  const me = useProMe();
-  const [q, setQ] = useState('');
-  const [rows, setRows] = useState<Row[] | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const [threshold, setThreshold] = useState(10);
-  const load = useCallback(() => {
-    setErr(null);
-    return api<Row[]>(`/v1/manager/customers?q=${encodeURIComponent(q)}`).then(setRows).catch((e) => setErr(e instanceof ApiError ? e.message : 'Erreur'));
-  }, [q]);
-  useEffect(() => { const t = setTimeout(() => { load(); }, q ? 250 : 0); return () => clearTimeout(t); }, [q, load]);
-  useRealtime({ 'ops.created': () => { load(); } }, () => { load(); });
-  useEffect(() => { api<{ threshold?: number }>(`/v1/public/merchants/${me.merchant!.slug}`).then((m) => m.threshold && setThreshold(m.threshold)).catch(() => undefined); }, [me.merchant]);
-  const tz = me.merchant!.timezone;
-
+  const [q, setQ] = useState({ q: '', filter: 'all', sort: 'last' });
+  const [rows, setRows] = useState<C[] | null>(null);
+  const [top, setTop] = useState<C[]>([]);
+  const load = useCallback(() => { const p = new URLSearchParams({ ...q, limit: '200' }); api<C[]>(`/v1/manager/insights/customers?${p}`).then(setRows).catch(() => setRows([])); }, [q]);
+  useEffect(() => { const h = setTimeout(load, q.q ? 250 : 0); return () => clearTimeout(h); }, [load, q.q]);
+  useEffect(() => { api<C[]>('/v1/manager/insights/customers?sort=visits&limit=5').then((r) => setTop(r.filter((x) => x.visits > 0))).catch(() => undefined); }, []);
   return (
     <div>
-      <PageHeader title="Clients" subtitle="Les clients inscrits à votre programme. Aucune adresse e-mail n’est affichée." />
-      <div className="relative mb-4 max-w-md">
-        <label htmlFor="cq" className="sr-only">Rechercher par prénom</label>
-        <Search aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray" />
-        <input id="cq" className="field !pl-10" type="search" placeholder="Rechercher par prénom…" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" spellCheck={false} />
+      <PageHeader title="Clients" subtitle="Visites, dernière activité et cadeaux de chaque carte. Seul le prénom est affiché, par respect de la confidentialité."
+        actions={<ExportLink href={`/api/v1/manager/insights/export?dataset=customers&format=csv`}>Exporter CSV</ExportLink>} />
+      {top.length > 0 && (
+        <section className="panel mb-5" aria-labelledby="tp"><h2 id="tp" className="flex items-center gap-2 text-lg font-bold"><Trophy aria-hidden className="h-5 w-5 text-accent" />Clients les plus fidèles</h2>
+          <ol className="mt-3 grid gap-2 sm:grid-cols-5">{top.map((c, i) => <li key={c.cardRef} className="rounded-2xl bg-paper p-3 text-center"><p className="text-xs font-bold text-muted">#{i + 1}</p><p className="font-bold text-ink">{c.firstName ?? `Carte …${c.cardRef.slice(-4)}`}</p><p className="text-sm text-muted">{c.visits} visites</p></li>)}</ol></section>
+      )}
+      <div className="panel mb-4 grid gap-3 !p-4 sm:grid-cols-3">
+        <label className="relative"><span className="sr-only">Rechercher</span><Search aria-hidden className="pointer-events-none absolute start-3.5 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-gray" /><input className="field !ps-11" type="search" placeholder="Prénom ou n° de carte…" value={q.q} onChange={(e) => setQ({ ...q, q: e.target.value })} /></label>
+        <select className="field" aria-label="Filtre" value={q.filter} onChange={(e) => setQ({ ...q, filter: e.target.value })}><option value="all">Tous les clients</option><option value="new">Nouveaux (30 j)</option><option value="regular">Réguliers (3 visites et +)</option><option value="inactive">Inactifs (30 j)</option><option value="reward">Cadeau disponible</option></select>
+        <select className="field" aria-label="Tri" value={q.sort} onChange={(e) => setQ({ ...q, sort: e.target.value })}><option value="last">Dernière activité</option><option value="visits">Nombre de visites</option><option value="joined">Date d’inscription</option><option value="rewards">Cadeaux gagnés</option></select>
       </div>
-      {err && <Notice tone="danger">{err}</Notice>}
-      {!rows && !err && <Loading><Skeleton className="h-48" /></Loading>}
-      {rows?.length === 0 && <EmptyState icon={<Users className="h-5 w-5" />} title={q ? 'Aucun résultat' : 'Pas encore de client'}>{q ? 'Essayez un autre prénom.' : 'Les clients apparaissent ici dès qu’ils créent leur carte via le QR de l’affiche.'}</EmptyState>}
-      {rows && rows.length > 0 && (
-        <div className="panel-flush">
-          <table className="tbl tbl-stack">
-            <thead><tr><th scope="col">Client</th><th scope="col">Progression</th><th scope="col">Cadeaux</th><th scope="col">Achats</th><th scope="col">Dernier passage</th></tr></thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.cardRef}>
-                  <td data-label="Client"><span className="font-semibold">{r.firstName ?? `Carte …${r.cardRef.slice(-4)}`}</span></td>
-                  <td data-label="Progression"><span className="tnum font-semibold">{r.stampCount}</span><span className="text-muted tnum"> / {threshold}</span></td>
-                  <td data-label="Cadeaux">{r.rewardsAvailable > 0 ? <Badge tone="cyan"><Gift aria-hidden className="h-3 w-3" />{r.rewardsAvailable} dispo.</Badge> : <span className="text-muted">—</span>}</td>
-                  <td data-label="Achats" className="tnum">{r.purchases}</td>
-                  <td data-label="Dernier passage" className="text-muted">{r.lastActivityAt ? fmtDate(r.lastActivityAt, tz) : `Inscrit le ${fmtDate(r.joinedAt, tz)}`}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+      {!rows ? <Loading><Skeleton className="h-64" /></Loading> : rows.length === 0 ? <EmptyState icon={<Users className="h-5 w-5" />} title="Aucun client">Aucun client ne correspond. Imprimez votre QR code pour recevoir vos premières inscriptions.</EmptyState> : (
+        <div className="panel-flush"><table className="tbl tbl-stack"><thead><tr><th>Client</th><th>Visites</th><th>Tampons</th><th>Inscription</th><th>Dernière activité</th><th>Cadeaux</th><th>Carte</th></tr></thead>
+          <tbody>{rows.map((c) => <tr key={c.cardRef}>
+            <td data-label="Client" className="font-semibold">{c.firstName ?? '—'}<span className="block font-mono text-xs font-normal text-muted">…{c.cardRef}</span></td>
+            <td data-label="Visites" className="tnum">{c.visits}</td><td data-label="Tampons" className="tnum">{c.stampCount}</td>
+            <td data-label="Inscription" className="text-sm">{day(c.joinedAt)}</td><td data-label="Dernière activité" className="text-sm">{day(c.lastActivityAt)}</td>
+            <td data-label="Cadeaux" className="text-sm">{c.rewardsEarned} gagné(s) · {c.rewardsUsed} utilisé(s){c.rewardsAvailable > 0 && <Badge tone="cyan"><Gift aria-hidden className="h-3 w-3" />{c.rewardsAvailable} dispo</Badge>}</td>
+            <td data-label="Carte"><Badge tone={c.cardStatus === 'ACTIVE' ? 'ok' : 'neutral'}>{c.cardStatus === 'ACTIVE' ? 'Active' : 'Fermée'}</Badge>{c.marketingConsent && <Badge tone="brand">Offres OK</Badge>}</td></tr>)}</tbody></table></div>
       )}
     </div>
   );

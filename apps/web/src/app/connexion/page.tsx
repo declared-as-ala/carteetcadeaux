@@ -17,7 +17,7 @@ function Inner() {
   async function done() {
     try {
       if (slug) {
-        const r = await api<{ cardId: string }>('/v1/me/cards/join', { method: 'POST', body: { slug } });
+        const r = await api<{ cardId: string }>('/v1/me/cards/join', { method: 'POST', body: { slug, ...(q.get('consent') === '1' ? { marketingConsent: true } : {}) } });
         router.replace(`/mes-cartes/${r.cardId}`);
       } else router.replace('/mes-cartes');
     } catch (e) {
@@ -32,7 +32,7 @@ function Inner() {
         <p className="eyebrow">{create ? 'Nouvelle carte' : 'Mon espace client'}</p>
         <h1 className="mt-1 text-[2rem] font-bold leading-tight text-brand">{create ? 'Créez votre compte' : 'Content de vous revoir'}</h1>
         <p className="mt-2 text-muted">
-          {create ? 'Un e-mail et un mot de passe suffisent. Votre carte démarre à zéro tampon.' : 'Connectez-vous pour retrouver vos cartes et vos cadeaux tels que vous les avez laissés.'}
+          {create ? 'Un e-mail et un mot de passe suffisent. Votre carte démarre à zéro tampon. Déjà inscrit ? Connectez-vous : la carte s’ajoutera à vos autres cartes.' : 'Connectez-vous pour retrouver vos cartes et vos cadeaux tels que vous les avez laissés.'}
         </p>
         <div role="tablist" aria-label="Connexion ou création de compte" className="mt-5 grid grid-cols-2 rounded-2xl bg-[#efe9db] p-1">
           {([false, true] as const).map((c) => (

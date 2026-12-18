@@ -2,6 +2,7 @@
 import { Gift } from 'lucide-react';
 import QRCode from 'qrcode';
 import { CSSProperties, useEffect, useState } from 'react';
+import { Design, DesignFont, DesignedCard } from './CardDesign';
 
 /**
  * Progression (charte, p. 6) : le symbole souriant marque chaque visite, un cercle vide indique une visite a venir,
@@ -45,8 +46,8 @@ export function formatBackup(code: string) { return code.replace(/(.{5})(?=.)/g,
 
 export interface CardView {
   id: string; stampCount: number; threshold: number; rewardLabel: string; rewardsAvailable: number;
-  qrToken?: string; backupCode?: string;
-  merchant: { name: string; logoUrl?: string | null; primaryColor: string; accentColor: string; status: string };
+  qrToken?: string; backupCode?: string; marketingConsent?: boolean;
+  merchant: { name: string; logoUrl?: string | null; primaryColor: string; accentColor: string; status: string; design?: Design };
 }
 
 /**
@@ -56,6 +57,8 @@ export interface CardView {
  */
 export function LoyaltyCardFace({ card, compact }: { card: CardView; compact?: boolean }) {
   const m = card.merchant;
+  // Design publie par le commerce (editeur de carte) : rendu identique a l'apercu de l'editeur.
+  if (m.design) return <><DesignFont font={m.design.font} /><DesignedCard design={m.design} name={m.name} logoUrl={m.logoUrl} stampCount={card.stampCount} threshold={card.threshold} rewardLabel={card.rewardLabel} rewardsAvailable={card.rewardsAvailable} cardRef={card.id.slice(-4).toUpperCase()} compact={compact} /></>;
   const remaining = card.threshold - card.stampCount;
   const visits = (n: number) => `${n} visite${n > 1 ? 's' : ''}`;
   return (

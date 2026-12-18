@@ -110,15 +110,15 @@ export class InsightsController {
     const net = `o.merchant_id = $4::uuid AND o.type = 'PURCHASE' AND NOT EXISTS (SELECT 1 FROM loyalty_operations r WHERE r.reverses_operation_id = o.id)`;
     const args = [b.tz, b.from, b.to, b.m] as const;
     const [weekday, hour, recurrence, daily] = await Promise.all([
-      this.prisma.$queryRawUnsafe<{ k: number; n: bigint }[]>(`SELECT extract(isodow FROM o.created_at AT TIME ZONE $1)::int AS k, count(*) AS n FROM loyalty_operations o WHERE ${net} AND ${range('o.created_at')} GROUP BY 1 ORDER BY 1`, ...args),
-      this.prisma.$queryRawUnsafe<{ k: number; n: bigint }[]>(`SELECT extract(hour FROM o.created_at AT TIME ZONE $1)::int AS k, count(*) AS n FROM loyalty_operations o WHERE ${net} AND ${range('o.created_at')} GROUP BY 1 ORDER BY 1`, ...args),
+      this.prisma.$queryRawUnsafe<{ k: number; n: bigint }[]>(`SELECT extract(isodow FROM o.created_at AT TIME ZONE 'UTC' AT TIME ZONE $1)::int AS k, count(*) AS n FROM loyalty_operations o WHERE ${net} AND ${range('o.created_at')} GROUP BY 1 ORDER BY 1`, ...args),
+      this.prisma.$queryRawUnsafe<{ k: number; n: bigint }[]>(`SELECT extract(hour FROM o.created_at AT TIME ZONE 'UTC' AT TIME ZONE $1)::int AS k, count(*) AS n FROM loyalty_operations o WHERE ${net} AND ${range('o.created_at')} GROUP BY 1 ORDER BY 1`, ...args),
       this.prisma.$queryRawUnsafe<{ k: string; n: bigint }[]>(`SELECT CASE WHEN n = 1 THEN '1' WHEN n = 2 THEN '2' WHEN n <= 5 THEN '3-5' WHEN n <= 10 THEN '6-10' ELSE '11+' END AS k, count(*) AS n
          FROM (SELECT o.card_id, count(*) AS n FROM loyalty_operations o WHERE ${net} AND ${range('o.created_at')} GROUP BY o.card_id) t GROUP BY 1`, ...args),
       this.prisma.$queryRawUnsafe<{ day: string; stamps: bigint; signups: bigint; earned: bigint; redeemed: bigint }[]>(`SELECT to_char(d, 'YYYY-MM-DD') AS day,
-         (SELECT count(*) FROM loyalty_operations o WHERE ${net} AND (o.created_at AT TIME ZONE $1)::date = d::date) AS stamps,
-         (SELECT count(*) FROM loyalty_cards c WHERE c.merchant_id = $4::uuid AND (c.created_at AT TIME ZONE $1)::date = d::date) AS signups,
-         (SELECT count(*) FROM rewards w WHERE w.merchant_id = $4::uuid AND w.status <> 'CANCELLED' AND (w.created_at AT TIME ZONE $1)::date = d::date) AS earned,
-         (SELECT count(*) FROM rewards w WHERE w.merchant_id = $4::uuid AND w.status = 'REDEEMED' AND (w.redeemed_at AT TIME ZONE $1)::date = d::date) AS redeemed
+         (SELECT count(*) FROM loyalty_operations o WHERE ${net} AND (o.created_at AT TIME ZONE 'UTC' AT TIME ZONE $1)::date = d::date) AS stamps,
+         (SELECT count(*) FROM loyalty_cards c WHERE c.merchant_id = $4::uuid AND (c.created_at AT TIME ZONE 'UTC' AT TIME ZONE $1)::date = d::date) AS signups,
+         (SELECT count(*) FROM rewards w WHERE w.merchant_id = $4::uuid AND w.status <> 'CANCELLED' AND (w.created_at AT TIME ZONE 'UTC' AT TIME ZONE $1)::date = d::date) AS earned,
+         (SELECT count(*) FROM rewards w WHERE w.merchant_id = $4::uuid AND w.status = 'REDEEMED' AND (w.redeemed_at AT TIME ZONE 'UTC' AT TIME ZONE $1)::date = d::date) AS redeemed
          FROM generate_series($2::date, $3::date, interval '1 day') AS d ORDER BY d`, ...args),
     ]);
     const order = ['1', '2', '3-5', '6-10', '11+'];

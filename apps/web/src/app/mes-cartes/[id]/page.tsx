@@ -7,6 +7,7 @@ import { ApiError, api, fmtDate, setCsrf } from '@/lib/api';
 import { useMe } from '@/lib/useMe';
 import { CardView, LoyaltyCardFace, PersonalQr, formatBackup } from '@/components/LoyaltyCard';
 import { InstallHelp } from '@/components/InstallHelp';
+import { ConsentToggle } from '@/components/ClientBits';
 import { PublicShell } from '@/components/PublicShell';
 import { Badge, EmptyState, LiveIndicator, Loading, Notice, Skeleton } from '@/components/ui';
 
@@ -134,6 +135,7 @@ export default function CardPage({ params }: { params: Promise<{ id: string }> }
               <Link className="btn btn-ghost" href="/aide">Aide</Link>
               <button className="btn btn-quiet" onClick={logout}>Se déconnecter</button>
             </div>
+            <ConsentToggle cardId={d.id} initial={!!d.marketingConsent} merchant={d.merchant.name} />
             <details className="text-sm text-muted"><summary className="flex min-h-[44px] cursor-pointer items-center">Conditions du programme</summary><p className="whitespace-pre-line pb-2">{d.merchant.termsText}</p></details>
           </div>
         </div>

@@ -156,11 +156,11 @@ export class ManagerController {
     const m = ctx.merchantId!;
     const rows = await this.prisma.$queryRaw<{ day: string; purchases: bigint; signups: bigint; earned: bigint; redeemed: bigint }[]>`
       SELECT to_char(d, 'YYYY-MM-DD') AS day,
-        (SELECT count(*) FROM loyalty_operations o WHERE o.merchant_id = ${m}::uuid AND o.type = 'PURCHASE' AND (o.created_at AT TIME ZONE ${tz})::date = d::date
+        (SELECT count(*) FROM loyalty_operations o WHERE o.merchant_id = ${m}::uuid AND o.type = 'PURCHASE' AND (o.created_at AT TIME ZONE 'UTC' AT TIME ZONE ${tz})::date = d::date
            AND NOT EXISTS (SELECT 1 FROM loyalty_operations r WHERE r.reverses_operation_id = o.id)) AS purchases,
-        (SELECT count(*) FROM loyalty_cards c WHERE c.merchant_id = ${m}::uuid AND (c.created_at AT TIME ZONE ${tz})::date = d::date) AS signups,
-        (SELECT count(*) FROM rewards w WHERE w.merchant_id = ${m}::uuid AND w.status <> 'CANCELLED' AND (w.created_at AT TIME ZONE ${tz})::date = d::date) AS earned,
-        (SELECT count(*) FROM rewards w WHERE w.merchant_id = ${m}::uuid AND w.status = 'REDEEMED' AND (w.redeemed_at AT TIME ZONE ${tz})::date = d::date) AS redeemed
+        (SELECT count(*) FROM loyalty_cards c WHERE c.merchant_id = ${m}::uuid AND (c.created_at AT TIME ZONE 'UTC' AT TIME ZONE ${tz})::date = d::date) AS signups,
+        (SELECT count(*) FROM rewards w WHERE w.merchant_id = ${m}::uuid AND w.status <> 'CANCELLED' AND (w.created_at AT TIME ZONE 'UTC' AT TIME ZONE ${tz})::date = d::date) AS earned,
+        (SELECT count(*) FROM rewards w WHERE w.merchant_id = ${m}::uuid AND w.status = 'REDEEMED' AND (w.redeemed_at AT TIME ZONE 'UTC' AT TIME ZONE ${tz})::date = d::date) AS redeemed
       FROM generate_series(${from}::date, ${to}::date, interval '1 day') AS d
       ORDER BY d`;
     return rows.map((r) => ({ day: r.day, purchases: Number(r.purchases), signups: Number(r.signups), rewardsEarned: Number(r.earned), rewardsRedeemed: Number(r.redeemed) }));
@@ -215,7 +215,7 @@ export class ManagerController {
   async export(@CurrentCtx() ctx: Ctx, @Query() q: unknown, @Res() res: Response) {
     const { from, to, tz } = await this.bounds(ctx, q);
     const rows = await this.prisma.$queryRaw<Record<string, unknown>[]>`
-      SELECT to_char(o.created_at AT TIME ZONE ${tz}, 'YYYY-MM-DD HH24:MI:SS') AS local_time, o.type::text AS type,
+      SELECT to_char(o.created_at AT TIME ZONE 'UTC' AT TIME ZONE ${tz}, 'YYYY-MM-DD HH24:MI:SS') AS local_time, o.type::text AS type,
              right(o.card_id::text, 8) AS card_ref, u.first_name AS client, a.email AS actor,
              o.stamps_before, o.stamps_after, o.reason
       FROM loyalty_operations o

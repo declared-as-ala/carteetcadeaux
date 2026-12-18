@@ -8,6 +8,7 @@ import { useMe } from '@/lib/useMe';
 import { CardView, LoyaltyCardFace } from '@/components/LoyaltyCard';
 import { PublicShell } from '@/components/PublicShell';
 import { EmptyState, Loading, Notice, Skeleton } from '@/components/ui';
+import { InboxLink } from '@/components/ClientBits';
 
 export default function MyCards() {
   const { me, error } = useMe('CLIENT', '/connexion');
@@ -24,7 +25,7 @@ export default function MyCards() {
           <p className="eyebrow">Mes cartes</p>
           <h1 className="text-[2rem] font-bold leading-tight text-brand">{me?.user.firstName ? `Bonjour ${me.user.firstName}` : 'Bonjour'}</h1>
         </div>
-        <Link href="/compte" className="btn btn-ghost btn-sm"><UserRound aria-hidden className="h-4 w-4" />Mon compte</Link>
+        <span className="flex gap-2"><InboxLink /><Link href="/compte" className="btn btn-ghost btn-sm"><UserRound aria-hidden className="h-4 w-4" />Mon compte</Link></span>
       </div>
       {(err || error) && <Notice tone="danger">{err ?? error}</Notice>}
       {!cards && !err && <Loading><Skeleton className="h-64 !rounded-3xl" /></Loading>}

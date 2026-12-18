@@ -7,7 +7,7 @@ import { SiteShell } from '@/components/SiteChrome';
 import { SECTORS, SECTOR_COLORS, SECTOR_ICON, Sector } from '@/lib/i18n';
 import { SITE_URL, getDict } from '@/lib/i18n-server';
 
-export function generateStaticParams() { return SECTORS.map((sector) => ({ sector })); }
+
 
 export async function generateMetadata({ params }: { params: Promise<{ sector: string }> }): Promise<Metadata> {
   const { sector } = await params;

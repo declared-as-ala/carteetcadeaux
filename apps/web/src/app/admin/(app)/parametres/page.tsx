@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '@/lib/api';
 import { Badge, Loading, Notice, PageHeader, Skeleton, Spinner } from '@/components/ui';
 
-interface MailStatus { transport: string; configured: boolean; host: string | null; port: number; from: string; realDelivery: boolean; reachable: boolean }
+interface MailStatus { transport: string; configured: boolean; host: string | null; port: number; from: string; realDelivery: boolean; reachable: boolean; sentToday: number; dailyLimit: number; marketingDailyLimit: number }
 type S = Record<string, string | number | boolean>;
 
 export default function Parametres() {
@@ -44,6 +44,7 @@ export default function Parametres() {
               <div><dt className="text-muted">Mode</dt><dd className="font-semibold">{mail.realDelivery ? 'SMTP (envoi réel)' : 'Développement (aucun envoi réel)'}</dd></div>
               <div><dt className="text-muted">Serveur</dt><dd className="font-semibold ltr-keep">{mail.host ? `${mail.host}:${mail.port}` : '—'}</dd></div>
               <div><dt className="text-muted">Expéditeur</dt><dd className="font-semibold">{mail.from}</dd></div>
+              <div><dt className="text-muted">Envoyés aujourd’hui</dt><dd className="font-semibold">{mail.sentToday} / {mail.dailyLimit} <span className="font-normal text-muted">(offres limitées à {mail.marketingDailyLimit} ; au-delà, elles restent dans la messagerie de la carte)</span></dd></div>
               <div><dt className="text-muted">Connexion au serveur</dt><dd>{mail.reachable ? <Badge tone="ok"><CheckCircle2 aria-hidden className="h-3.5 w-3.5" />Opérationnelle</Badge> : <Badge tone="danger"><XCircle aria-hidden className="h-3.5 w-3.5" />Indisponible</Badge>}</dd></div>
             </dl>
             <p className="hint">Les identifiants SMTP (Brevo) sont stockés uniquement dans la configuration protégée du serveur, jamais dans la base ni dans le code. Pour les modifier, mettez à jour la configuration du serveur puis redémarrez l’API.</p>
