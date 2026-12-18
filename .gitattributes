@@ -1,0 +1,5 @@
+# Fins de ligne LF dans le depot et dans les archives de deploiement (scripts shell, YAML, Caddyfile).
+* text=auto eol=lf
+*.png binary
+*.pdf binary
+*.ico binary
