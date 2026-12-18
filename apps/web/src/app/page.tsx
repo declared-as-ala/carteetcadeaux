@@ -30,7 +30,7 @@ export default function Home() {
         <div className="rise rise-2 mx-auto w-full max-w-sm" aria-hidden>
           {/* Exemple illustratif : donnees fictives, aucune fonctionnalite. */}
           <div className="relative">
-            <div className="absolute -inset-5 -z-10 rounded-[2.2rem] bg-gradient-to-br from-brand-soft via-white to-accent-soft" />
+            <div className="absolute -inset-3 -z-10 rounded-[2rem] sm:-inset-5 sm:rounded-[2.2rem] bg-gradient-to-br from-brand-soft via-white to-accent-soft" />
             <LoyaltyCardFace compact card={{ id: 'demo-0000-0000-0000-00000000a1b2', stampCount: 6, threshold: 10, rewardLabel: 'Un café offert', rewardsAvailable: 1,
               merchant: { name: 'Café Exemple', primaryColor: '#0b5743', accentColor: '#e45906', status: 'ACTIVE' } }} />
             <p className="mt-3 text-center text-xs text-muted">Exemple — chaque commerce a ses couleurs et son logo.</p>
