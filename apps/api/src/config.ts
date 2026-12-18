@@ -9,6 +9,8 @@ export interface AppConfig {
   smtp: { host?: string; port: number; user?: string; pass?: string };
   /** DEV UNIQUEMENT : desactive les limitations de debit (jamais actif hors NODE_ENV=development). */
   devNoRateLimit: boolean;
+  /** En-tete pose par le reverse proxy de confiance avec l IP reelle du visiteur (ex. x-client-ip). Vide = req.ip. */
+  clientIpHeader?: string;
   sessionTtlHours: { CLIENT: number; PRO: number; ADMIN: number };
   /** Duree de validite des liens de definition / reinitialisation de mot de passe (minutes). */
   passwordTokenTtlMin: { RESET: number; SETUP: number };
@@ -37,6 +39,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     mailFrom: env.MAIL_FROM ?? 'Carte et Cadeaux <no-reply@example.invalid>',
     smtp: { host: env.SMTP_HOST, port: Number(env.SMTP_PORT ?? 587), user: env.SMTP_USER, pass: env.SMTP_PASS },
     devNoRateLimit: nodeEnv === 'development' && env.DEV_NO_RATE_LIMIT === 'true',
+    clientIpHeader: env.CLIENT_IP_HEADER?.trim().toLowerCase() || undefined,
     // Durees de session : valeurs par defaut prudentes, a valider (docs/DECISIONS.md D-07).
     sessionTtlHours: { CLIENT: 24 * 30, PRO: 12, ADMIN: 2 },
     passwordTokenTtlMin: { RESET: 30, SETUP: 60 * 24 * 3 },

@@ -7,7 +7,6 @@ import { PrismaService } from '../prisma.service';
 import { Access, COOKIE_NAME, CurrentCtx, Ctx } from '../auth/auth.guard';
 import { AuthService } from '../auth/auth.service';
 
-const clientIp = (req: Request) => req.ip || req.socket.remoteAddress || 'unknown';
 
 @Controller('v1')
 export class AuthController {
@@ -17,6 +16,16 @@ export class AuthController {
     @Inject('CONFIG') private cfg: AppConfig,
   ) {}
 
+  /**
+   * IP du visiteur pour les limitations de debit. Derriere un proxy de confiance (CLIENT_IP_HEADER), on lit l en-tete
+   * qu il pose lui-meme (il ecrase toute valeur fournie par le client) ; sinon req.ip (trust proxy).
+   */
+  private clientIp(req: Request): string {
+    const h = this.cfg.clientIpHeader ? req.headers[this.cfg.clientIpHeader] : undefined;
+    const v = (Array.isArray(h) ? h[0] : h)?.split(',')[0].trim();
+    return (v && v.length <= 64 ? v : undefined) || req.ip || req.socket.remoteAddress || 'unknown';
+  }
+
   private setCookie(res: Response, s: { token: string; expiresAt: Date }) {
     res.cookie(COOKIE_NAME, s.token, { httpOnly: true, secure: this.cfg.cookieSecure, sameSite: 'lax', path: '/', expires: s.expiresAt });
   }
@@ -25,7 +34,7 @@ export class AuthController {
   @HttpCode(201)
   async register(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const b = parse(z.object({ email: z.string().email().max(254), password: z.string().max(128), firstName: z.string().trim().max(60).optional() }), body);
-    const s = await this.auth.register(b.email, b.password, b.firstName, clientIp(req), req.headers['user-agent']);
+    const s = await this.auth.register(b.email, b.password, b.firstName, this.clientIp(req), req.headers['user-agent']);
     this.setCookie(res, s);
     return { csrfToken: s.csrfToken, kind: s.kind };
   }
@@ -34,7 +43,7 @@ export class AuthController {
   @HttpCode(200)
   async login(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const b = parse(z.object({ email: z.string().email().max(254), password: z.string().min(1).max(128), space: z.enum(['client', 'pro', 'admin']).default('client') }), body);
-    const s = await this.auth.login(b.email, b.password, b.space, clientIp(req), req.headers['user-agent']);
+    const s = await this.auth.login(b.email, b.password, b.space, this.clientIp(req), req.headers['user-agent']);
     this.setCookie(res, s);
     return { csrfToken: s.csrfToken, kind: s.kind, mustChangePassword: s.mustChangePassword };
   }
@@ -43,7 +52,7 @@ export class AuthController {
   @HttpCode(202)
   async forgot(@Body() body: unknown, @Req() req: Request) {
     const { email } = parse(z.object({ email: z.string().email().max(254) }), body);
-    await this.auth.forgotPassword(email, clientIp(req));
+    await this.auth.forgotPassword(email, this.clientIp(req));
     // Reponse neutre, identique que le compte existe ou non.
     return { ok: true, message: 'Si un compte existe pour cette adresse, un lien vient d’être envoyé.' };
   }
@@ -52,7 +61,7 @@ export class AuthController {
   @HttpCode(200)
   async reset(@Body() body: unknown, @Req() req: Request) {
     const b = parse(z.object({ token: z.string().min(20).max(200), password: z.string().max(128) }), body);
-    await this.auth.consumePasswordLink(b.token, b.password, clientIp(req));
+    await this.auth.consumePasswordLink(b.token, b.password, this.clientIp(req));
     return { ok: true };
   }
 

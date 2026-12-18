@@ -61,6 +61,8 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
       ALLOW_DEMO_SEED: ${ALLOW_DEMO_SEED:-false}
+      # IP reelle du visiteur : en-tete pose par le bloc Caddy (CF-Connecting-IP seulement si la requete vient de Cloudflare).
+      CLIENT_IP_HEADER: x-client-ip
     networks: [internal, web]
     mem_limit: 768m
     cpus: 1.5
