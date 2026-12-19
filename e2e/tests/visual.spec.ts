@@ -78,7 +78,7 @@ test.describe('Audit visuel multi-largeurs', () => {
   test('admin @320/768/1440', async ({ browser, page }) => {
     await prepareAdmin();
     await page.goto('/admin/connexion'); await uiLogin(page, 'admin@demo.test', ADMIN_PASSWORD());
-    await page.waitForURL(/\/admin\/commerces$/);
+    await page.waitForURL(/\/admin\/(tableau-de-bord|commerces)$/); await page.goto('/admin/commerces');
     const state = await page.context().storageState();
     for (const w of [320, 390, 768, 1024, 1440]) {
       const ctx = await browser.newContext({ viewport: { width: w, height: 900 }, storageState: state });

@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Put, Query, Req, Res } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { Response } from 'express';
+import * as QRCode from 'qrcode';
 import { AppError } from '../common/errors';
 import { parse, z } from '../common/zod';
 import { AuditService } from '../common/audit.service';
@@ -126,6 +127,20 @@ export class DesignController {
     const svg = await this.support(ctx.merchantId!, format, q);
     if (q.inline !== '1') await this.audit.log({ actorUserId: ctx.user.id, merchantId: ctx.merchantId, action: 'support.downloaded', metadata: { format } });
     this.sendSvg(res, svg, `${format}-${ctx.merchant!.slug}`, q.inline === '1');
+  }
+
+  /** QR d'inscription seul (URL stable du commerce), noir sur blanc, zone de silence de 4 modules. */
+  @Get('manager/qr.svg') @Access('manager')
+  async mQrSvg(@CurrentCtx() ctx: Ctx, @Res() res: Response) {
+    const svg = await QRCode.toString(`${this.cfg.publicBaseUrl}/c/${ctx.merchant!.slug}`, { type: 'svg', errorCorrectionLevel: 'Q', margin: 4 });
+    await this.audit.log({ actorUserId: ctx.user.id, merchantId: ctx.merchantId, action: 'qr.downloaded', metadata: { format: 'svg' } });
+    res.set({ 'Content-Type': 'image/svg+xml', 'Content-Disposition': `attachment; filename="qr-${ctx.merchant!.slug}.svg"` }).send(svg);
+  }
+  @Get('manager/qr.png') @Access('manager')
+  async mQrPng(@CurrentCtx() ctx: Ctx, @Res() res: Response) {
+    const png = await QRCode.toBuffer(`${this.cfg.publicBaseUrl}/c/${ctx.merchant!.slug}`, { type: 'png', errorCorrectionLevel: 'Q', margin: 4, width: 1200 });
+    await this.audit.log({ actorUserId: ctx.user.id, merchantId: ctx.merchantId, action: 'qr.downloaded', metadata: { format: 'png' } });
+    res.set({ 'Content-Type': 'image/png', 'Content-Disposition': `attachment; filename="qr-${ctx.merchant!.slug}.png"` }).send(png);
   }
 
   // ------------------------------------------------------------------------- Super Admin

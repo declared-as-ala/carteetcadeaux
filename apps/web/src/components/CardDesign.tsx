@@ -70,10 +70,12 @@ function Stamp({ d, on, last, i }: { d: Design; on: boolean; last: boolean; i: n
 export interface DesignedCardProps {
   design: Design; name: string; logoUrl?: string | null; stampCount: number; threshold: number; rewardLabel: string;
   rewardsAvailable?: number; cardRef?: string; compact?: boolean; offer?: string | null;
+  /** Niveau du nom du commerce (h1 sur la page publique du commerce). */
+  nameAs?: 'p' | 'h1' | 'h2';
 }
 
 /** Carte de fidelite rendue selon le design publie du commerce (identique dans l'editeur, la carte client et les demos). */
-export function DesignedCard({ design: d, name, logoUrl, stampCount, threshold, rewardLabel, rewardsAvailable = 0, cardRef, compact, offer }: DesignedCardProps) {
+export function DesignedCard({ design: d, name, logoUrl, stampCount, threshold, rewardLabel, rewardsAvailable = 0, cardRef, compact, offer, nameAs: NameTag = 'p' }: DesignedCardProps) {
   const reward = d.rewardText || rewardLabel;
   const remaining = Math.max(0, threshold - stampCount);
   const bg: CSSProperties = d.background.type === 'image' && d.background.assetId
@@ -93,7 +95,7 @@ export function DesignedCard({ design: d, name, logoUrl, stampCount, threshold, 
             : <span aria-hidden className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-xl font-extrabold" style={{ background: 'rgba(255,255,255,.18)' }}>{(d.displayName || name).slice(0, 1)}</span>}
           <div className="min-w-0">
             <p className="text-[11px] font-bold uppercase tracking-[.12em] opacity-80">{d.title}</p>
-            <p className="truncate text-xl font-extrabold leading-tight">{d.displayName || name}</p>
+            <NameTag className="truncate text-xl font-extrabold leading-tight">{d.displayName || name}</NameTag>
           </div>
         </div>
         {cardRef && <span className="shrink-0 rounded-full px-2.5 py-1 font-mono text-[11px] tracking-wider" style={{ background: 'rgba(255,255,255,.16)' }}>N° …{cardRef}</span>}
@@ -106,7 +108,8 @@ export function DesignedCard({ design: d, name, logoUrl, stampCount, threshold, 
         <p className="text-[15px] leading-snug">
           {rewardsAvailable > 0 ? <strong>🎁 {reward} disponible !</strong> : remaining > 0 ? <>Encore <strong>{remaining}</strong> passage{remaining > 1 ? 's' : ''} pour : <strong>{reward}</strong></> : <strong>{reward}</strong>}
         </p>
-        <p className="tnum shrink-0 text-2xl font-extrabold leading-none">{stampCount}<span className="text-base font-bold opacity-70">/{threshold}</span></p>
+        <p className="tnum shrink-0 text-end text-2xl font-extrabold leading-none">{stampCount}<span className="text-base font-bold opacity-70">/{threshold}</span>
+          <span className="mt-1 block text-xs font-bold opacity-80" aria-label={`${rewardsAvailable} cadeau${rewardsAvailable > 1 ? 'x' : ''} disponible${rewardsAvailable > 1 ? 's' : ''}`}>🎁 {rewardsAvailable}</span></p>
       </div>
       {rewardsAvailable > 0 && <p className="mt-3 inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-bold" style={{ background: d.colors.secondary, color: '#fff' }}><Gift aria-hidden className="h-4 w-4" />{rewardsAvailable} cadeau{rewardsAvailable > 1 ? 'x' : ''} à utiliser</p>}
     </section>

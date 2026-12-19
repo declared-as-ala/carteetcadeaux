@@ -54,6 +54,10 @@ export function SupportsPanel({ base, publicUrl }: { base: string; publicUrl: st
         <div><label className="label" htmlFor="st">Titre (facultatif)</label><input id="st" className="field" maxLength={40} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Nom du commerce" /></div>
         <div><label className="label" htmlFor="ss">Sous-titre (facultatif)</label><input id="ss" className="field" maxLength={90} value={subtitle} onChange={(e) => setSubtitle(e.target.value)} placeholder="Offre de fidélité" /></div>
       </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <a className="btn btn-ghost btn-sm" href={`/api${base}/qr.png`}><Download aria-hidden className="h-4 w-4" />QR (PNG)</a>
+        <a className="btn btn-ghost btn-sm" href={`/api${base}/qr.svg`}><Download aria-hidden className="h-4 w-4" />QR (SVG)</a>
+      </div>
       {err && <Notice tone="danger" className="mt-3">{err}</Notice>}
       <ul className="mt-2 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {FORMATS.map(([f, label, hint, mw, mh]) => (
@@ -62,9 +66,9 @@ export function SupportsPanel({ base, publicUrl }: { base: string; publicUrl: st
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={url(f, true)} alt={`Aperçu ${label}`} loading="lazy" className="max-h-full max-w-full rounded-md shadow-card" />
             </div>
-            <p className="mt-3 font-bold text-ink">{label}</p><p className="text-xs text-muted">{hint}</p>
+            <h3 className="mt-3 font-bold text-ink">{label}</h3><p className="text-xs text-muted">{hint}</p>
             <div className="mt-3 flex flex-wrap gap-1.5">
-              <a className="btn btn-ghost btn-sm" href={url(f)} download><Download aria-hidden className="h-4 w-4" />SVG</a>
+              <a className="btn btn-ghost btn-sm" href={url(f)} download aria-label={`${label} (SVG)`}><Download aria-hidden className="h-4 w-4" />SVG</a>
               <button className="btn btn-ghost btn-sm" disabled={busy === f} onClick={() => png(f, mw)}>{busy === f ? <Spinner /> : <FileImage aria-hidden className="h-4 w-4" />}PNG HD</button>
               {mw > 0 && <button className="btn btn-ghost btn-sm" onClick={() => pdf(f, mw, mh)}><Printer aria-hidden className="h-4 w-4" />PDF</button>}
             </div>

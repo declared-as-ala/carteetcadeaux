@@ -51,7 +51,7 @@ export default function MerchantPage({ params }: { params: Promise<{ slug: strin
       {m && (
         <div>
           <DesignFont font={m.design.font} />
-          <div className="rise"><DesignedCard design={m.design} name={m.name} logoUrl={m.logoUrl} stampCount={0} threshold={m.threshold ?? 10} rewardLabel={m.rewardLabel ?? ''} offer={m.offerText} /></div>
+          <div className="rise"><DesignedCard nameAs="h1" design={m.design} name={m.name} logoUrl={m.logoUrl} stampCount={0} threshold={m.threshold ?? 10} rewardLabel={m.rewardLabel ?? ''} offer={m.offerText} /></div>
           <p className="mt-4 text-[17px] font-bold text-ink">{m.offerText}</p>
           {m.rewardLabel && <p className="mt-1 flex items-center gap-2 text-muted"><Gift aria-hidden className="h-4 w-4 text-accent" />{m.threshold} passages validés = {m.design.rewardText || m.rewardLabel}.</p>}
           {NOTICE[m.status] && <Notice tone="warn" className="mt-4">{NOTICE[m.status]}</Notice>}

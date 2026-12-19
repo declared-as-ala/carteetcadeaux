@@ -74,7 +74,7 @@ test.describe('Super Admin', () => {
     await page.getByLabel('Prénom').fill('Gérant'); await page.getByLabel('Nom', { exact: true }).fill('Test');
     await page.getByLabel('Adresse e-mail').fill(`gerant-${id}@e2e.test`);
     await page.getByRole('button', { name: 'Générer un mot de passe sécurisé' }).click();
-    const tmp = await page.getByLabel('Mot de passe temporaire').inputValue();
+    const tmp = await page.getByRole('textbox', { name: 'Mot de passe temporaire' }).inputValue();
     expect(tmp.length).toBe(16);
     await shot(page, 'admin-new-merchant');
     await page.getByRole('button', { name: 'Créer le commerce' }).click();
@@ -87,18 +87,19 @@ test.describe('Super Admin', () => {
     await page.getByLabel('Nouveau mot de passe', { exact: true }).fill('Gerant-E2E-Passw0rd!');
     await page.getByLabel('Confirmez le nouveau mot de passe').fill('Gerant-E2E-Passw0rd!');
     await page.getByRole('button', { name: 'Enregistrer et continuer' }).click();
-    await expect(page.getByRole('link', { name: 'Statistiques' }).first()).toBeVisible();
+    await expect(page.getByRole('link', { name: /Tableau/ }).first()).toBeVisible();
   });
 
   test('fiche commerce : onglets, abonnement avec paiement manuel, supports', async ({ page }) => {
     await prepareAdmin();
     await page.goto('/admin/connexion'); await uiLogin(page, 'admin@demo.test', ADMIN_PASSWORD());
-    await page.goto('/admin/commerces?'); await page.getByRole('link', { name: /Café Jasmin/ }).first().click();
+    await page.waitForURL(/tableau-de-bord/);
+    await page.goto('/admin/commerces'); await page.getByRole('link', { name: /Café Jasmin/ }).first().click();
     await expect(page.getByRole('tab', { name: 'Abonnement' })).toBeVisible();
     await shot(page, 'admin-merchant-overview');
     for (const t of ['Accès', 'Abonnement', 'QR & supports', 'Carte']) { await page.getByRole('tab', { name: t }).click(); await page.waitForTimeout(600); await shot(page, `admin-merchant-${t.replace(/\W+/g, '-').toLowerCase()}`); }
     await page.goto('/admin/abonnements'); await shot(page, 'admin-subscriptions');
-    await page.goto('/admin/parametres'); await expect(page.getByText('Envoi d’e-mails')).toBeVisible(); await shot(page, 'admin-settings');
+    await page.goto('/admin/parametres'); await expect(page.getByRole('heading', { name: 'Envoi d’e-mails' })).toBeVisible(); await shot(page, 'admin-settings');
     await page.goto('/admin/audit'); await shot(page, 'admin-audit');
   });
 });
@@ -110,6 +111,7 @@ test.describe('Commerçant et client', () => {
     const s = await apiLogin(request, 'salarie1.jasmin@demo.test', 'pro');
     await buyViaApi(request, s, card.cardId, 2);
     await page.goto('/pro/connexion'); await uiLogin(page, 'gerant.jasmin@demo.test');
+    await page.waitForURL(/\/pro\//); await page.waitForURL((u) => !u.pathname.endsWith('/connexion'));
     await page.goto('/pro/carte');
     const title = `Carte VIP ${uniq()}`;
     await page.getByLabel('Titre de la carte').fill(title);
@@ -124,7 +126,7 @@ test.describe('Commerçant et client', () => {
     // Le client voit le nouveau design ; ses tampons sont intacts.
     const cctx = await browser.newContext();
     const cp = await cctx.newPage();
-    await cp.goto('http://localhost:3000/connexion'); await uiLogin(cp, cemail, CLIENT_PASSWORD);
+    await cp.goto('http://localhost:3000/connexion'); await uiLogin(cp, cemail, CLIENT_PASSWORD); await cp.waitForURL(/\/mes-cartes/);
     await cp.goto(`http://localhost:3000/mes-cartes/${card.cardId}`);
     await expect(cp.getByText(title.toUpperCase(), { exact: false }).or(cp.getByText(title))).toBeVisible();
     await expect(cp.getByLabel(/2 tampons sur 10/)).toBeVisible();
@@ -136,6 +138,7 @@ test.describe('Commerçant et client', () => {
     const email = `multi-${uniq()}@e2e.test`;
     await createCardViaApi(request, email, 'cafe-jasmin', 'Sami');
     await page.goto('/connexion'); await uiLogin(page, email, CLIENT_PASSWORD);
+    await page.waitForURL(/\/mes-cartes/);
     await page.goto('/c/boulangerie-ble-dore');
     await expect(page.getByText(/ajoutée à votre compte/)).toBeVisible();
     await page.getByLabel(/J’accepte de recevoir les offres/).check();

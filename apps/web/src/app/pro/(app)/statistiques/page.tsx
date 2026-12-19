@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api, fmtDate } from '@/lib/api';
 import { useRealtime } from '@/lib/realtime';
 import { ExportLink, HBars, LineChart, PeriodPicker, Tabs, daysAgo, today } from '@/components/kit';
-import { Badge, KpiCard, Loading, Notice, PageHeader, Skeleton } from '@/components/ui';
+import { Badge, KpiCard, LiveIndicator, Loading, Notice, PageHeader, Skeleton } from '@/components/ui';
 
 interface Summary {
   from: string; to: string; previous: Record<string, number | string>; totalClients: number; totalCards: number; inactiveClients: number; rewardsAvailable: number;
@@ -12,6 +12,7 @@ interface Summary {
   avgVisits: number | null; returnRate: number | null; retentionRate: number | null; redemptionRate: number | null; avgDaysToReward: number | null; definitions: Record<string, string>;
 }
 interface Charts { weekday: { k: number; n: number }[]; hour: { k: number; n: number }[]; recurrence: { k: string; n: number }[]; daily: { day: string; stamps: number; signups: number; rewardsEarned: number; rewardsRedeemed: number }[] }
+interface Op { id: string; at: string; type: string; client: string | null; actor: string | null; stampsAfter: number }
 interface Staff { userId: string; name: string; role: string; status: string; stamps: number; rewardsValidated: number; corrections: number; lastActivityAt: string | null }
 const DAYS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
 
@@ -28,12 +29,14 @@ export default function Stats() {
   const [s, setS] = useState<Summary | null>(null);
   const [c, setC] = useState<Charts | null>(null);
   const [staff, setStaff] = useState<Staff[] | null>(null);
+  const [recent, setRecent] = useState<Op[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const qs = `from=${p.from}&to=${p.to}`;
   const load = useCallback(() => {
     setErr(null);
     Promise.all([api<Summary>(`/v1/manager/insights/summary?${qs}`), api<Charts>(`/v1/manager/insights/charts?${qs}`), api<Staff[]>(`/v1/manager/insights/staff?${qs}`)])
       .then(([a, b, d]) => { setS(a); setC(b); setStaff(d); }).catch((e) => setErr(e instanceof ApiError ? e.message : 'Erreur'));
+    api<Op[]>('/v1/manager/operations?limit=8').then(setRecent).catch(() => undefined);
   }, [qs]);
   useEffect(() => { load(); }, [load]);
   useRealtime({ 'ops.created': () => load() });
@@ -42,7 +45,8 @@ export default function Stats() {
 
   return (
     <div>
-      <PageHeader title="Statistiques" subtitle="Calculées sur vos opérations réelles, dans le fuseau horaire du commerce. Chaque indicateur indique sa méthode de calcul." />
+      <PageHeader title="Tableau de bord" subtitle="Calculées sur vos opérations réelles, dans le fuseau horaire du commerce. Chaque indicateur indique sa méthode de calcul."
+        actions={<ExportLink href={`/api/v1/manager/export.csv?${qs}`}>Exporter les opérations (CSV)</ExportLink>} />
       <div className="panel mb-4 !p-4 no-print"><PeriodPicker from={p.from} to={p.to} onChange={setP} /></div>
       {err && <Notice tone="danger" className="mb-4">{err}</Notice>}
       <div className="no-print"><Tabs label="Statistiques" value={tab} onChange={setTab} tabs={[['kpi', 'Indicateurs'], ['charts', 'Graphiques'], ['staff', 'Salariés'], ['export', 'Exports']]} /></div>
@@ -50,6 +54,14 @@ export default function Stats() {
         <>
           {tab === 'kpi' && (
             <div className="space-y-5">
+              <div className="grid gap-5 xl:grid-cols-[1.4fr_1fr]">
+                <section className="panel" aria-labelledby="apj"><h2 id="apj" className="text-lg font-bold">Activité par jour</h2>
+                  <div className="mt-3"><LineChart title="Activité par jour" labels={c.daily.map((x) => x.day)} series={[{ name: 'Visites (tampons)', color: 'var(--brand)', values: c.daily.map((x) => x.stamps) }, { name: 'Inscriptions', color: '#2563eb', values: c.daily.map((x) => x.signups) }]} /></div></section>
+                <section className="panel" aria-labelledby="arc"><h2 id="arc" className="flex items-center gap-2 text-lg font-bold">Activité récente <LiveIndicator /></h2>
+                  {recent.length === 0 ? <p className="mt-2 text-sm text-muted">Aucune opération pour l’instant.</p> : (
+                    <ul aria-live="polite" className="mt-2 divide-y divide-line text-sm">{recent.map((o) => <li key={o.id} className="flex items-center justify-between gap-2 py-2"><span className="min-w-0 truncate"><Badge tone={o.type === 'PURCHASE' ? 'brand' : o.type === 'REWARD_REDEMPTION' ? 'ok' : 'warn'}>{o.type === 'PURCHASE' ? 'Achat' : o.type === 'REWARD_REDEMPTION' ? 'Cadeau' : 'Correction'}</Badge> {o.client ?? 'Client'}</span><span className="shrink-0 text-muted">{fmtDate(o.at)}</span></li>)}</ul>
+                  )}</section>
+              </div>
               <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <KpiCard label="Clients (total)" value={s.totalClients} hint={def('totalClients')} />
                 <KpiCard label="Nouveaux clients" value={s.newClients} tone="cyan" hint={def('newClients')} />

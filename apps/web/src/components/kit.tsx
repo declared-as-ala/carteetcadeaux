@@ -35,10 +35,10 @@ export function PeriodPicker({ from, to, onChange }: { from: string; to: string;
   return (
     <div className="flex flex-wrap items-end gap-2">
       <div className="flex flex-wrap gap-1" role="group" aria-label="Période">
-        {presets.map(([l, f, t]) => <button key={l} type="button" onClick={() => onChange({ from: f, to: t })} className={cx('min-h-[40px] rounded-lg px-3 text-sm font-bold', from === f && to === t ? 'bg-brand text-white' : 'bg-white text-muted ring-1 ring-inset ring-line hover:text-ink')}>{l}</button>)}
+        {presets.map(([l, f, t]) => <button key={l} type="button" onClick={() => onChange({ from: f, to: t })} className={cx('min-h-[44px] rounded-lg px-3 text-sm font-bold', from === f && to === t ? 'bg-brand text-white' : 'bg-white text-muted ring-1 ring-inset ring-line hover:text-ink')}>{l}</button>)}
       </div>
-      <label className="text-xs font-bold text-muted">Du<input type="date" className="field !min-h-[40px] !py-1" value={from} max={to} onChange={(e) => onChange({ from: e.target.value, to })} /></label>
-      <label className="text-xs font-bold text-muted">Au<input type="date" className="field !min-h-[40px] !py-1" value={to} min={from} max={today()} onChange={(e) => onChange({ from, to: e.target.value })} /></label>
+      <label className="text-xs font-bold text-muted">Du<input type="date" className="field !py-1" value={from} max={to} onChange={(e) => onChange({ from: e.target.value, to })} /></label>
+      <label className="text-xs font-bold text-muted">Au<input type="date" className="field !py-1" value={to} min={from} max={today()} onChange={(e) => onChange({ from, to: e.target.value })} /></label>
     </div>
   );
 }

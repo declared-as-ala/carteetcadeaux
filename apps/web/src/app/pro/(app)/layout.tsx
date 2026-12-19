@@ -24,12 +24,13 @@ export default function ProLayout({ children }: { children: React.ReactNode }) {
   const nav: NavItem[] = [
     { href: '/pro/scanner', label: 'Scanner', icon: <ScanLine className={ic} /> },
     ...(manager ? [
-      { href: '/pro/statistiques', label: 'Statistiques', short: 'Stats', icon: <BarChart3 className={ic} /> },
+      { href: '/pro/statistiques', label: 'Tableau de bord', short: 'Tableau', icon: <BarChart3 className={ic} /> },
       { href: '/pro/clients', label: 'Clients', icon: <Users className={ic} /> },
-      { href: '/pro/marketing', label: 'Marketing', icon: <Megaphone className={ic} /> },
+
       { href: '/pro/carte', label: 'Ma carte', icon: <Palette className={ic} />, primary: false },
       { href: '/pro/supports', label: 'QR & affiches', icon: <Printer className={ic} />, primary: false },
-      { href: '/pro/operations', label: 'Opérations', icon: <ClipboardList className={ic} />, primary: false },
+      { href: '/pro/operations', label: 'Opérations', icon: <ClipboardList className={ic} /> },
+      { href: '/pro/marketing', label: 'Marketing', icon: <Megaphone className={ic} />, primary: false },
       { href: '/pro/equipe', label: 'Équipe', icon: <UserCog className={ic} />, primary: false },
       { href: '/pro/abonnement', label: 'Abonnement', icon: <CreditCard className={ic} />, primary: false },
     ] : []),

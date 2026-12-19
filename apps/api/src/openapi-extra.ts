@@ -65,6 +65,8 @@ export const EXTRA_ROUTES = [
   r('post', '/v1/manager/assets/{kind}', 'Design', 'manager', 'Téléverse une image (PNG/JPEG/WebP, 512 Ko)', { binary: 'image/png | image/jpeg | image/webp' }),
   r('delete', '/v1/manager/assets/{id}', 'Design', 'manager', 'Supprime une image inutilisée'),
   r('get', '/v1/manager/supports/{format}', 'Design', 'manager', 'Support imprimable (SVG) avec QR réel', { binary: 'image/svg+xml', query: ['title', 'subtitle', 'inline', 'draft'] }),
+  r('get', '/v1/manager/qr.svg', 'Design', 'manager', 'QR d’inscription (SVG)', { binary: 'image/svg+xml' }),
+  r('get', '/v1/manager/qr.png', 'Design', 'manager', 'QR d’inscription (PNG 1200 px)', { binary: 'image/png' }),
   r('post', '/v1/manager/logo', 'Design', 'manager', 'Logo du commerce', { binary: 'image/png | image/jpeg | image/webp' }),
   r('get', '/v1/admin/merchants/{id}/design', 'Design', 'admin', 'Design d’un commerce'),
   r('put', '/v1/admin/merchants/{id}/design/draft', 'Design', 'admin', 'Brouillon du design'),

@@ -20,7 +20,7 @@ export function LangSwitch({ compact }: { compact?: boolean }) {
     <label className="relative inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2 text-sm font-bold text-muted hover:bg-paper">
       <Globe aria-hidden className="h-4 w-4" />
       <span className="sr-only">{t.nav.language}</span>
-      <select value={lang} onChange={(e) => setLang(e.target.value as typeof lang)} className="cursor-pointer appearance-none bg-transparent pe-1 font-bold text-ink outline-none" aria-label={t.nav.language}>
+      <select value={lang} onChange={(e) => setLang(e.target.value as typeof lang)} className="min-h-[44px] cursor-pointer appearance-none bg-transparent pe-1 font-bold text-ink outline-none" aria-label={t.nav.language}>
         {LANGS.map((l) => <option key={l} value={l}>{compact ? l.toUpperCase() : LANG_LABEL[l]}</option>)}
       </select>
     </label>
@@ -73,7 +73,7 @@ export function SiteFooter() {
   const { t } = useI18n();
   const col = (title: string, items: [string, string][]) => (
     <div><p className="text-sm font-extrabold uppercase tracking-[.08em] text-white/60">{title}</p>
-      <ul className="mt-3 space-y-1">{items.map(([h, l]) => <li key={h}><Link href={h} className="inline-flex min-h-[40px] items-center text-white/85 hover:text-white hover:underline">{l}</Link></li>)}</ul></div>
+      <ul className="mt-3 space-y-1">{items.map(([h, l]) => <li key={h}><Link href={h} className="inline-flex min-h-[44px] items-center text-white/85 hover:text-white hover:underline">{l}</Link></li>)}</ul></div>
   );
   return (
     <footer className="bg-navy pb-[max(1.5rem,var(--safe-bottom))] text-white">
