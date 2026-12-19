@@ -181,3 +181,21 @@ button, a, input, select, textarea, label { touch-action: manipulation; }
 html[lang="ar"] body { font-family: var(--font-arabic), var(--font-sans), system-ui, sans-serif; }
 html[dir="rtl"] .ltr-keep { direction: ltr; unicode-bidi: isolate; }
 @media print { .no-print { display: none !important; } body { background: #fff !important; } }
+
+/* Bouton « Essayer gratuitement » (style Apple : pilule, relief subtil, retour tactile au clic, mouvement reduit respecte). */
+.cta-pill {
+  display: inline-flex; align-items: center; gap: .45rem; min-height: 44px; padding: 0 1.15rem;
+  border-radius: 999px; font-weight: 700; font-size: 15px; letter-spacing: -.01em; color: #fff;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 88%, white) 0%, var(--accent) 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 1px 2px rgba(180,60,0,.25), 0 6px 16px -6px rgba(228,89,6,.55);
+  transition: transform .18s cubic-bezier(.23,1,.32,1), box-shadow .18s ease, filter .18s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.cta-pill svg { transition: transform .2s cubic-bezier(.23,1,.32,1); }
+.cta-pill:hover { filter: brightness(1.05); box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 2px 4px rgba(180,60,0,.25), 0 10px 22px -8px rgba(228,89,6,.6); }
+.cta-pill:hover svg { transform: translateX(2px); }
+html[dir="rtl"] .cta-pill:hover svg { transform: translateX(-2px) rotate(180deg); }
+.cta-pill:active { transform: scale(.96); filter: brightness(.97); }
+.cta-pill:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, white); outline-offset: 2px; }
+.cta-pill-lg { min-height: 52px; font-size: 17px; }
+@media (prefers-reduced-motion: reduce) { .cta-pill, .cta-pill svg { transition: none; } .cta-pill:active { transform: none; } }

@@ -47,7 +47,7 @@ export function SiteHeader({ minimal }: { minimal?: boolean }) {
         <div className="flex items-center gap-1">
           <span className="hidden sm:inline-flex"><LangSwitch compact /></span>
           <Link href="/connexion" className="hidden min-h-[44px] items-center rounded-lg px-3 text-[15px] font-bold text-brand hover:bg-brand-soft md:inline-flex">{t.nav.myCards}</Link>
-          {!minimal && <Link href="/inscription" className="btn btn-accent btn-sm hidden sm:inline-flex">{t.nav.start}</Link>}
+          {!minimal && <Link href="/inscription" className="cta-pill hidden sm:inline-flex"><span>{t.nav.start}</span><svg aria-hidden viewBox="0 0 16 16" className="h-3.5 w-3.5 rtl:rotate-180"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg></Link>}
           {!minimal && (
             <button className="grid h-11 w-11 place-items-center rounded-lg text-ink hover:bg-paper lg:hidden" aria-expanded={open} aria-controls="menu-mobile" onClick={() => setOpen((o) => !o)}>
               {open ? <X aria-hidden className="h-6 w-6" /> : <Menu aria-hidden className="h-6 w-6" />}<span className="sr-only">{t.nav.menu}</span>
@@ -62,7 +62,7 @@ export function SiteHeader({ minimal }: { minimal?: boolean }) {
             <Link href="/connexion" className="flex min-h-[52px] items-center rounded-xl px-3 text-brand hover:bg-brand-soft">{t.nav.myCards}</Link>
             <Link href="/pro/connexion" className="flex min-h-[52px] items-center rounded-xl px-3 text-brand hover:bg-brand-soft">{t.nav.pro}</Link>
           </nav>
-          <div className="mt-6 grid gap-3"><Link href="/inscription" className="btn btn-accent btn-lg">{t.nav.start}</Link><LangSwitch /></div>
+          <div className="mt-6 grid gap-3"><Link href="/inscription" className="cta-pill cta-pill-lg justify-center">{t.nav.start}</Link><LangSwitch /></div>
         </div>
       )}
     </header>
