@@ -10,7 +10,11 @@ import { SECTORS } from '@/lib/i18n';
 import { useI18n } from '@/lib/i18n-client';
 import type { PublicPlan } from '@/lib/server-api';
 
-const money = (c: number, cur: string) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: cur, minimumFractionDigits: cur === 'TND' ? 3 : 2 }).format(c / (cur === 'TND' ? 1000 : 100));
+function money(amount: number, currency: PublicPlan['currency'], lang: string) {
+  const digits = currency === 'TND' ? 3 : 2;
+  const value = new Intl.NumberFormat(lang, { maximumFractionDigits: digits }).format(amount / 10 ** digits);
+  return `${value} ${currency === 'TND' ? 'DT' : '€'}`;
+}
 const KEY = 'cc-signup-draft';
 
 function Wizard({ plans }: { plans: PublicPlan[] | null }) {
@@ -18,10 +22,15 @@ function Wizard({ plans }: { plans: PublicPlan[] | null }) {
   const s = t.signup;
   const router = useRouter();
   const q = useSearchParams();
+  const source = q.toString();
+  const [restoredSource, setRestoredSource] = useState<string | null>(null);
+  const countryParam = q.get("country");
+  const country = countryParam === "TN" || countryParam === "BE" ? countryParam : "FR";
+  const planParam = q.get("plan");
   const [step, setStep] = useState(0);
-  const [planId, setPlanId] = useState<string | null>(q.get('plan'));
+  const [planId, setPlanId] = useState<string | null>(planParam);
   const [acc, setAcc] = useState({ firstName: '', lastName: '', email: '', phone: '', password: '' });
-  const [m, setM] = useState({ name: '', slug: '', category: 'cafes', country: ['TN', 'FR', 'BE'].includes(q.get('country') ?? '') ? q.get('country')! : 'FR', city: '', phone: '' });
+  const [m, setM] = useState({ name: '', slug: '', category: 'cafes', country, city: '', phone: '' });
   // Zone de facturation : TN -> TND, FR/BE -> EUR. Jamais deduite de la langue ; aucune conversion.
   const cur = m.country === 'TN' ? 'TND' : 'EUR';
   const zonePlans = (plans ?? []).filter((p) => p.currency === cur);
@@ -34,9 +43,26 @@ function Wizard({ plans }: { plans: PublicPlan[] | null }) {
 
   // Reprise d'une inscription interrompue (jamais le mot de passe).
   useEffect(() => {
-    try { const d = JSON.parse(sessionStorage.getItem(KEY) ?? 'null'); if (d) { setAcc((a) => ({ ...a, ...d.acc, password: '' })); setM((x) => ({ ...x, ...d.m, country: q.get("country") ? x.country : d.m?.country ?? x.country })); if (!q.has("plan") && d.planId) setPlanId(d.planId); } } catch { /* rien */ }
-  }, []);
-  useEffect(() => { try { sessionStorage.setItem(KEY, JSON.stringify({ acc: { ...acc, password: undefined }, m, planId })); } catch { /* rien */ } }, [acc, m, planId]);
+    setM((previous) => ({ ...previous, country }));
+    setPlanId(planParam);
+    try {
+      const draft = JSON.parse(sessionStorage.getItem(KEY) ?? 'null');
+      if (draft) {
+        setAcc((previous) => ({ ...previous, ...draft.acc, password: '' }));
+        if (draft.source === source || !source) {
+          setM((previous) => ({ ...previous, ...draft.m }));
+          setPlanId(draft.planId ?? null);
+        }
+      }
+    } catch { /* stockage indisponible */ }
+    setRestoredSource(source);
+  }, [country, planParam, source]);
+  useEffect(() => {
+    if (restoredSource !== source) return;
+    try {
+      sessionStorage.setItem(KEY, JSON.stringify({ source, acc: { ...acc, password: undefined }, m, planId }));
+    } catch { /* stockage indisponible */ }
+  }, [acc, m, planId, restoredSource, source]);
   // Adresse de page proposee automatiquement a partir du nom, modifiable.
   useEffect(() => {
     if (slugTouched.current || m.name.trim().length < 2) return;
@@ -89,7 +115,7 @@ function Wizard({ plans }: { plans: PublicPlan[] | null }) {
             {zonePlans.map((p) => (
               <label key={p.id} className={cx('flex cursor-pointer items-start gap-3 rounded-2xl border p-4', planId === p.id ? 'border-brand bg-brand-soft' : 'border-line bg-white')}>
                 <input type="radio" name="plan" className="mt-1 h-5 w-5 accent-[var(--brand)]" checked={planId === p.id} onChange={() => setPlanId(p.id)} />
-                <span className="flex-1"><span className="font-bold text-ink">{p.name}</span> · <span className="ltr-keep font-semibold">{money(p.priceCents, p.currency)}</span> {p.interval === 'MONTHLY' ? t.pricing.perMonth : t.pricing.perYear}
+                <span className="flex-1"><span className="font-bold text-ink">{p.name}</span> · <span className="ltr-keep font-semibold">{money(p.priceCents, p.currency, lang)}</span> {p.interval === 'MONTHLY' ? t.pricing.perMonth : t.pricing.perYear}
                   {p.trialDays > 0 && <span className="block text-sm text-accent-text">{p.trialDays} {t.pricing.trial}</span>}</span>
               </label>
             ))}
@@ -117,7 +143,7 @@ function Wizard({ plans }: { plans: PublicPlan[] | null }) {
             <div><label className="label" htmlFor="co">{s.country}</label><select id="co" className="field" value={m.country} onChange={(e) => { setM({ ...m, country: e.target.value }); if ((e.target.value === 'TN') !== (m.country === 'TN')) { setPlanId(null); setStep(0); } }}><option value="FR">France</option><option value="BE">Belgique</option><option value="TN">Tunisie</option></select><p className="hint">Détermine la devise de l’abonnement ({cur === 'TND' ? 'DT' : '€'}).</p></div>
             <div><label className="label" htmlFor="ci">{s.city}</label><input id="ci" className="field" maxLength={80} value={m.city} onChange={(e) => setM({ ...m, city: e.target.value })} autoComplete="address-level2" /></div>
             <div><label className="label" htmlFor="mp">{s.phone}</label><input id="mp" type="tel" className="field" maxLength={30} value={m.phone} onChange={(e) => setM({ ...m, phone: e.target.value })} /></div>
-            {selected && <p className="sm:col-span-2 font-bold">{selected.name} ? {money(selected.priceCents, selected.currency)} {selected.interval === "MONTHLY" ? t.pricing.perMonth : t.pricing.perYear}</p>}
+            {selected && <p className="sm:col-span-2 font-bold">{selected.name} ? {money(selected.priceCents, selected.currency, lang)} {selected.interval === "MONTHLY" ? t.pricing.perMonth : t.pricing.perYear}</p>}
             <label className="flex items-start gap-3 sm:col-span-2"><input type="checkbox" className="mt-1 h-5 w-5 accent-[var(--brand)]" checked={terms} onChange={(e) => setTerms(e.target.checked)} required />
               <span className="text-sm text-ink">{s.terms} <Link href="/legal/cgu" target="_blank" className="font-semibold text-brand underline">{t.footer.cgu}</Link> · <Link href="/confidentialite" target="_blank" className="font-semibold text-brand underline">{t.footer.privacy}</Link></span></label>
           </div>
