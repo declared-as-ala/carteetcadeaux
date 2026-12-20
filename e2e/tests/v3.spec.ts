@@ -43,3 +43,13 @@ test('commercial WhatsApp is present with localized text and excluded from custo
     await expect(page.locator('a[href^="https://wa.me/"]')).toHaveCount(0);
   }
 });
+
+test('expanded commercial navigation fits desktop in all languages', async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  for (const lang of ['fr', 'en', 'ar']) {
+    await page.context().addCookies([{ name: 'cc_lang', value: lang, url: baseURL! }]);
+    await page.goto('/');
+    await expect(page.locator('header a[href="/inscription"]:visible')).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), lang).toBeLessThanOrEqual(1280);
+  }
+});
