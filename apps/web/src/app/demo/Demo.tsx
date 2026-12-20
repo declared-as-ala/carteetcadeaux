@@ -22,7 +22,7 @@ export function Demo() {
   const [rewards, setRewards] = useState(0);
   const [ops, setOps] = useState<Op[]>([]);
   const [flash, setFlash] = useState<string | null>(null);
-  const design = { ...defaultDesign(...SECTOR_COLORS[sector]), stampIcon: SECTOR_ICON[sector] as IconKey };
+  const design = { ...defaultDesign(...SECTOR_COLORS[sector]), stampIcon: SECTOR_ICON[sector] as IconKey, title: ({ fr: "Carte de fidélité", en: "Loyalty card", ar: "بطاقة الولاء" })[lang] };
   const now = () => new Date().toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   const log = (kind: Op['kind']) => setOps((o) => [{ id: Date.now() + Math.random(), kind, at: now() }, ...o].slice(0, 12));
 
@@ -39,7 +39,7 @@ export function Demo() {
 
   return (
     <div className="mt-8">
-      <fieldset>
+      <fieldset className="min-w-0">
         <legend className="label">{d.pick}</legend>
         <div className="mt-1 flex gap-2 overflow-x-auto pb-2">
           {SECTORS.map((s) => (

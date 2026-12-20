@@ -58,7 +58,7 @@ export default function Parametres() {
       {!s ? <Loading><Skeleton className="h-64" /></Loading> : (
         <form onSubmit={save} className="space-y-5">
           <section className="panel grid gap-3 sm:grid-cols-3" aria-labelledby="ct"><h2 id="ct" className="text-lg font-bold sm:col-span-3">Coordonnées publiques</h2>
-            <div><label className="label" htmlFor="s1">E-mail de contact</label><input id="s1" type="email" className="field" value={v('contact.email')} onChange={(e) => set('contact.email', e.target.value)} /><p className="hint">Reçoit aussi les alertes de support et de contact.</p></div>
+            <div><label className="label" htmlFor="contact.email">E-mail de contact</label><input id="contact.email" type="email" className="field" value={v('contact.email')} onChange={(e) => set('contact.email', e.target.value)} /><p className="hint">Reçoit aussi les alertes de support et de contact.</p></div>
             <div><label className="label" htmlFor="whatsapp">WhatsApp</label><input id="whatsapp" type="tel" className="field" value={v("contact.whatsapp")} onChange={(e) => set("contact.whatsapp", e.target.value)} /></div>
             <div><label className="label" htmlFor="s2">Téléphone</label><input id="s2" className="field" value={v('contact.phone')} onChange={(e) => set('contact.phone', e.target.value)} /></div>
             <div><label className="label" htmlFor="s3">Adresse</label><input id="s3" className="field" value={v('contact.address')} onChange={(e) => set('contact.address', e.target.value)} /></div>
