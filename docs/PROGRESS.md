@@ -49,3 +49,11 @@ Réalisée selon `prompt.txt` (8 phases). Points clés :
 - **Site** : accueil, tarifs (offres admin, aucun prix inventé), démo isolée, 11 pages secteurs, FAQ, contact, documents juridiques paramétrables, inscription autonome ; FR/EN/AR (RTL) ; SEO (sitemap, robots, canonical, OG, JSON-LD, noindex des espaces privés).
 - **Tests** : API 114 tests (dont `test/saas.test.ts`, 20 nouveaux), E2E `e2e/tests/saas.spec.ts` + captures `e2e/screenshots/v2`.
 - **Déploiement** : `infra/carteetcadeaux/deploy-release.sh` (sauvegarde complète, comptages avant/après, retour automatique).
+
+## Version SaaS V3
+
+- Tarifs et inscription lisent le catalogue public à la requête. L’image web transmet API_URL à l’exécution et le serveur vérifie l’offre, la devise et le tarif affiché.
+- Le menu mobile présente l’essai dans le panneau et l’administration signale les devises historiques qui diffèrent du pays de facturation.
+- WhatsApp commercial utilise contact.whatsapp et des messages localisés FR, EN et AR.
+- Le catalogue et la validation des devis Art Vision imposent les options exclusives.
+- Vérifications locales initiales : compilation Next réussie, 120 tests API réussis et 4 scénarios Playwright V3 réussis. Les contrôles physiques et la réception Brevo sont à effectuer.
