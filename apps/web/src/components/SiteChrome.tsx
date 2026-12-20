@@ -39,27 +39,27 @@ export function SiteHeader({ minimal, clientFlow }: { minimal?: boolean; clientF
   const links: [string, string][] = [['/#fonctionnalites', t.nav.features], ['/tarifs', t.nav.pricing], ['/demo', t.nav.demo], ['/secteurs', t.nav.sectors], ['/faq', t.nav.faq], ['/contact', t.nav.contact]];
   return (
     <header onKeyDown={(e) => { if (open && e.key === "Escape") close(); }} className="material sticky top-0 z-30 border-b border-line/80 pt-[var(--safe-top)]">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 lg:px-8">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-4 xl:px-6">
         <Link href="/" aria-label={`${APP_NAME} — ${t.nav.home}`} className="flex min-h-[44px] items-center"><Logo width={146} priority /></Link>
         {!minimal && (
-          <nav aria-label="Navigation principale" className="hidden items-center gap-0.5 text-[15px] font-bold lg:flex">
-            {links.map(([h, l]) => <Link key={h} href={h} aria-current={path === h ? 'page' : undefined} className={cx('flex min-h-[44px] items-center rounded-lg px-3 hover:bg-paper', path === h ? 'text-brand' : 'text-muted hover:text-ink')}>{l}</Link>)}
+          <nav aria-label="Navigation principale" className="hidden items-center gap-0.5 text-[15px] font-bold xl:flex">
+            {links.map(([h, l]) => <Link key={h} href={h} aria-current={path === h ? 'page' : undefined} className={cx('flex min-h-[44px] items-center rounded-lg px-2 hover:bg-paper', path === h ? 'text-brand' : 'text-muted hover:text-ink')}>{l}</Link>)}
           </nav>
         )}
         <div className="flex items-center gap-1">
-          <span className="hidden lg:inline-flex"><LangSwitch compact /></span>
-          <Link href="/connexion" className="hidden min-h-[44px] items-center rounded-lg px-3 text-[15px] font-bold text-brand hover:bg-brand-soft lg:inline-flex">{t.nav.myCards}</Link>
-          {!clientFlow && <Link href="/pro/connexion" className="hidden min-h-[44px] items-center whitespace-nowrap rounded-lg px-3 text-[15px] font-bold text-ink hover:bg-paper lg:inline-flex">{t.nav.pro}</Link>}
-          {!minimal && !clientFlow && <Link href="/inscription" className="cta-pill !hidden whitespace-nowrap lg:!inline-flex"><span>{t.nav.start}</span><svg aria-hidden viewBox="0 0 16 16" className="h-3.5 w-3.5 rtl:rotate-180"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg></Link>}
+          <span className="hidden xl:inline-flex"><LangSwitch compact /></span>
+          <Link href="/connexion" className="hidden min-h-[44px] items-center rounded-lg px-2 text-[15px] font-bold text-brand hover:bg-brand-soft xl:inline-flex">{t.nav.myCards}</Link>
+          {!clientFlow && <Link href="/pro/connexion" className="hidden min-h-[44px] items-center whitespace-nowrap rounded-lg px-2 text-[15px] font-bold text-ink hover:bg-paper xl:inline-flex">{t.nav.pro}</Link>}
+          {!minimal && !clientFlow && <Link href="/inscription" className="cta-pill !hidden whitespace-nowrap xl:!inline-flex"><span>{t.nav.start}</span><svg aria-hidden viewBox="0 0 16 16" className="h-3.5 w-3.5 rtl:rotate-180"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg></Link>}
           {!minimal && (
-            <button ref={trigger} type="button" className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-ink hover:bg-paper lg:hidden" aria-expanded={open} aria-controls="menu-mobile" onClick={() => setOpen((o) => !o)}>
+            <button ref={trigger} type="button" className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-ink hover:bg-paper xl:hidden" aria-expanded={open} aria-controls="menu-mobile" onClick={() => setOpen((o) => !o)}>
               {open ? <X aria-hidden className="h-6 w-6" /> : <Menu aria-hidden className="h-6 w-6" />}<span className="sr-only">{t.nav.menu}</span>
             </button>
           )}
         </div>
       </div>
       {open && (
-        <div id="menu-mobile" className="absolute inset-x-0 top-full h-[calc(100dvh-4rem-var(--safe-top))] z-30 overflow-y-auto bg-white px-4 pb-10 pt-4 lg:hidden">
+        <div id="menu-mobile" className="absolute inset-x-0 top-full h-[calc(100dvh-4rem-var(--safe-top))] z-30 overflow-y-auto bg-white px-4 pb-10 pt-4 xl:hidden">
           <nav aria-label="Menu" className="grid gap-1 text-lg font-bold">
             {links.map(([h, l]) => <Link key={h} href={h} onClick={close} className="flex min-h-[52px] items-center rounded-xl px-3 hover:bg-paper">{l}</Link>)}
             <Link href="/connexion" onClick={close} className="flex min-h-[52px] items-center rounded-xl px-3 text-brand hover:bg-brand-soft">{t.nav.myCards}</Link>
