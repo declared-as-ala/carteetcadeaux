@@ -69,7 +69,7 @@ test.describe('Temps réel (Socket.IO)', () => {
     await buyViaApi(other.request, s2, card.cardId, 8);
     await expect(clientPage.getByText('Cadeau débloqué !')).toBeVisible({ timeout: 15000 });
     await expect(clientPage.getByLabel('0 tampons sur 10').first()).toBeVisible();
-    await expect(clientPage.getByLabel('1 cadeaux disponibles')).toBeVisible();
+    await expect(clientPage.getByLabel('1 cadeau disponible')).toBeVisible();
     await clientPage.screenshot({ path: join(SHOTS, 'live-cadeau-client-390.png') });
 
     // Utilisation du cadeau par l'employé : annoncée au client
@@ -81,7 +81,7 @@ test.describe('Temps réel (Socket.IO)', () => {
     await staff.getByRole('button', { name: 'Utiliser ce cadeau' }).click();
     await expect(staff.getByText(/Cadeau utilisé\. Aucun tampon/)).toBeVisible();
     await expect(clientPage.getByText('Cadeau utilisé.')).toBeVisible({ timeout: 10000 });
-    await expect(clientPage.getByLabel('0 cadeaux disponibles')).toBeVisible();
+    await expect(clientPage.getByLabel('0 cadeau disponible')).toBeVisible();
 
     await clientCtx.close(); await mgrCtx.close(); await staffCtx.close(); await other.close();
   });

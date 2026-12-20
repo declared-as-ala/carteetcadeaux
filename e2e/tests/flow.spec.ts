@@ -25,7 +25,7 @@ test.describe.serial('Parcours complet Café Jasmin', () => {
     await page.waitForURL(/\/mes-cartes\/.+/);
     await expect(page.getByText('0', { exact: false }).first()).toBeVisible();
     await expect(page.getByRole('img', { name: /QR code personnel/ })).toBeVisible();
-    await expect(page.getByLabel('0 cadeaux disponibles')).toBeVisible();
+    await expect(page.getByLabel('0 cadeau disponible')).toBeVisible();
     backup = (await page.locator('p.font-mono').innerText()).replace(/\s/g, '');
     expect(backup).toMatch(/^[A-Z0-9]{10}$/);
     cardUrl = page.url();
