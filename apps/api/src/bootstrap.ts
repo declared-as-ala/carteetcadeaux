@@ -27,6 +27,7 @@ import { DesignController } from './http/design.controller';
 import { MarketingController } from './http/marketing.controller';
 import { InsightsController } from './http/insights.controller';
 import { PublicController } from './http/public.controller';
+import { PrintController } from './http/print.controller';
 import { BillingService } from './billing/billing.service';
 import { MarketingService } from './marketing/marketing.service';
 import { SchedulerService } from './jobs/scheduler.service';
@@ -49,7 +50,7 @@ class AllExceptions implements ExceptionFilter {
 
 export function buildModule(cfg: AppConfig) {
   @Module({
-    controllers: [AuthController, ClientController, ProController, ManagerController, AdminController, BillingController, SupportController, DesignController, MarketingController, InsightsController, PublicController],
+    controllers: [AuthController, ClientController, ProController, ManagerController, AdminController, BillingController, SupportController, DesignController, MarketingController, InsightsController, PublicController, PrintController],
     providers: [
       { provide: 'CONFIG', useValue: cfg },
       PrismaService, MailService, RateLimitService, AuditService, AuthService, OutboxService, RealtimeService, EngineService, AuthGuard,
@@ -76,9 +77,9 @@ export async function createApp(cfg: AppConfig = loadConfig()): Promise<NestExpr
   // Pieces jointes du support (base64 dans du JSON, 3 x 2 Mo max) : limite elargie UNIQUEMENT sur ces routes.
   // (enveloppe anonyme : Nest n'enregistre pas son parseur JSON global s'il trouve deja un middleware nomme jsonParser)
   const bigJson = json({ limit: '9mb' });
-  app.use(['/v1/pro/support', '/v1/admin/support'], (req: any, res: any, next: any) => bigJson(req, res, next));
+  app.use(['/v1/pro/support', '/v1/admin/support', '/v1/admin/print'], (req: any, res: any, next: any) => bigJson(req, res, next));
   // CORS restrictif : l'interface passe par le meme domaine ; seules les origines listees sont acceptees.
-  app.enableCors({ origin: cfg.allowedOrigins, credentials: true, methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], allowedHeaders: ['Content-Type', 'X-CSRF-Token', 'Idempotency-Key'] });
+  app.enableCors({ origin: cfg.allowedOrigins, credentials: true, methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], allowedHeaders: ['Content-Type', 'X-CSRF-Token', 'Idempotency-Key', 'X-Space'] });
   // Defense CSRF complementaire : une ecriture avec en-tete Origin etranger est refusee.
   app.use((req: any, res: any, next: any) => {
     const origin = req.headers.origin as string | undefined;

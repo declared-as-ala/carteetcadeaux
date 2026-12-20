@@ -21,7 +21,7 @@ export default function Parametres() {
   async function save(e: React.FormEvent) {
     e.preventDefault(); setBusy('save'); setMsg(null);
     const body: S = {};
-    for (const k of ['legal.cgu', 'legal.privacy', 'legal.mentions', 'contact.email', 'contact.phone', 'contact.address']) if (v(k) !== '') body[k] = String(v(k));
+    for (const k of ['legal.cgu', 'legal.privacy', 'legal.mentions', 'legal.controller', 'legal.hosting', 'legal.retention', 'contact.email', 'contact.phone', 'contact.address', 'print.notifyEmail', 'print.products']) if (v(k) !== '') body[k] = String(v(k));
     for (const k of ['trial.days', 'billing.graceDays', 'marketing.maxPerWeek']) if (v(k) !== '') body[k] = Number(v(k));
     try { await api('/v1/admin/settings', { method: 'PUT', body }); setMsg({ ok: true, t: 'Paramètres enregistrés.' }); } catch (x) { setMsg({ ok: false, t: x instanceof ApiError ? x.message : 'Erreur' }); } finally { setBusy(null); }
   }
@@ -63,11 +63,21 @@ export default function Parametres() {
             <div><label className="label" htmlFor="s3">Adresse</label><input id="s3" className="field" value={v('contact.address')} onChange={(e) => set('contact.address', e.target.value)} /></div>
           </section>
           <section className="panel grid gap-3 sm:grid-cols-3" aria-labelledby="rg"><h2 id="rg" className="text-lg font-bold sm:col-span-3">Règles</h2>
-            <div><label className="label" htmlFor="r1">Essai par défaut (jours)</label><input id="r1" type="number" min={0} max={365} className="field" value={v('trial.days')} onChange={(e) => set('trial.days', e.target.value)} placeholder="14" /></div>
+            <div><label className="label" htmlFor="r1">Essai par défaut (jours)</label><input id="r1" type="number" min={0} max={365} className="field" value={v('trial.days')} onChange={(e) => set('trial.days', e.target.value)} placeholder="3" /><p className="hint">Décompté à partir de la première activation effective du commerce, jamais pendant la préparation.</p></div>
             <div><label className="label" htmlFor="r2">Délai de grâce des impayés (jours)</label><input id="r2" type="number" min={0} max={90} className="field" value={v('billing.graceDays')} onChange={(e) => set('billing.graceDays', e.target.value)} placeholder="15" /></div>
             <div><label className="label" htmlFor="r3">Messages commerciaux max. / client / semaine</label><input id="r3" type="number" min={1} max={14} className="field" value={v('marketing.maxPerWeek')} onChange={(e) => set('marketing.maxPerWeek', e.target.value)} placeholder="2" /></div>
           </section>
+          <section className="panel grid gap-3 sm:grid-cols-2" aria-labelledby="pr"><h2 id="pr" className="text-lg font-bold sm:col-span-2">Impressions Art Vision</h2>
+            <div><label className="label" htmlFor="pn">Destinataire des demandes de devis</label><input id="pn" type="email" className="field" value={v('print.notifyEmail')} onChange={(e) => set('print.notifyEmail', e.target.value)} /><p className="hint">Sans adresse, les demandes restent dans « Impressions » avec l’envoi signalé en attente.</p></div>
+            <div><label className="label" htmlFor="pp">Produits proposés (codes séparés par des virgules)</label><input id="pp" className="field" value={v('print.products')} onChange={(e) => set('print.products', e.target.value)} placeholder="poster,counter,sticker,pvc,plexi,nfc" /><p className="hint">Vide = tous les produits du catalogue.</p></div>
+          </section>
+          {(() => { const miss = ([['legal.cgu', 'Conditions générales'], ['legal.privacy', 'Politique de confidentialité'], ['legal.mentions', 'Mentions légales'], ['legal.controller', 'Responsable du traitement'], ['legal.hosting', 'Hébergeur et pays d’hébergement'], ['legal.retention', 'Durées de conservation'], ['contact.email', 'E-mail de contact']] as const).filter(([k]) => !String(v(k)).trim()); return miss.length ? <Notice tone="warn" live={false}><strong>Champs à compléter :</strong> {miss.map(([, l]) => l).join(', ')}. Aucune information juridique, fiscale ou d’hébergement n’est inventée par la plateforme.</Notice> : null; })()}
           <section className="panel grid gap-3" aria-labelledby="lg"><h2 id="lg" className="text-lg font-bold">Documents juridiques</h2>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div><label className="label" htmlFor="lc">Responsable du traitement (nom, adresse, contact)</label><textarea id="lc" className="field !min-h-[80px] py-2" value={v('legal.controller')} onChange={(e) => set('legal.controller', e.target.value)} /></div>
+              <div><label className="label" htmlFor="lh">Hébergeur et pays d’hébergement</label><textarea id="lh" className="field !min-h-[80px] py-2" value={v('legal.hosting')} onChange={(e) => set('legal.hosting', e.target.value)} /></div>
+              <div><label className="label" htmlFor="lr">Durées de conservation</label><textarea id="lr" className="field !min-h-[80px] py-2" value={v('legal.retention')} onChange={(e) => set('legal.retention', e.target.value)} /></div>
+            </div>
             <Notice tone="warn" live={false}>Ces documents doivent être rédigés ou validés par un professionnel du droit pour chaque pays ciblé (France, Belgique, Tunisie). Ils sont publiés tels quels avec une mention « en cours de validation ».</Notice>
             {([['legal.cgu', 'Conditions générales'], ['legal.privacy', 'Politique de confidentialité'], ['legal.mentions', 'Mentions légales']] as const).map(([k, l]) => (
               <div key={k}><label className="label" htmlFor={k}>{l}</label><textarea id={k} className="field !min-h-[160px] py-3" maxLength={60000} value={v(k)} onChange={(e) => set(k, e.target.value)} /></div>

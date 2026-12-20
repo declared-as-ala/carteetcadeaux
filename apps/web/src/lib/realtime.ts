@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { io, Socket } from 'socket.io-client';
+import { currentSpace } from './api';
 
 /**
  * Client temps reel (Socket.IO). Principes :
@@ -19,7 +20,7 @@ const setState = (s: LiveState) => { if (state !== s) { state = s; stateSubs.for
 
 function ensure(): Socket {
   if (socket) return socket;
-  const s = io({ path: '/api/socket.io', withCredentials: true, reconnectionDelay: 800, reconnectionDelayMax: 8000, timeout: 8000 });
+  const s = io({ path: '/api/socket.io', withCredentials: true, query: { space: currentSpace() }, reconnectionDelay: 800, reconnectionDelayMax: 8000, timeout: 8000 });
   s.on('connect', () => setState('connecting'));
   s.on('ready', () => { setState('live'); syncSubs.forEach((f) => f()); }); // resynchronisation REST apres (re)connexion
   s.on('disconnect', () => setState('offline'));

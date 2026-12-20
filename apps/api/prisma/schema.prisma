@@ -185,6 +185,7 @@ model Merchant {
   campaigns     Campaign[]
   automations   Automation[]
   coupons       Coupon[]
+  printOrders   PrintOrder[]
 
   @@map("merchants")
 }
@@ -449,6 +450,8 @@ model Subscription {
   currency       Currency        @default(EUR)
   discountCents  Int             @default(0) @map("discount_cents")
   discountNote   String?         @map("discount_note")
+  /// Duree de l essai (jours) : l essai ne demarre qu a la premiere activation effective du commerce.
+  trialDays      Int             @default(0) @map("trial_days")
   trialEndsAt    DateTime?       @map("trial_ends_at")
   startAt        DateTime?       @map("start_at")
   endAt          DateTime?       @map("end_at")
@@ -798,4 +801,89 @@ model ContactMessage {
 
   @@index([status, createdAt])
   @@map("contact_messages")
+}
+
+// ------------------------------------------------------------------------------------------- impressions Art Vision
+enum PrintStatus {
+  RECEIVED
+  QUOTED
+  QUOTE_ACCEPTED
+  PROOF_PENDING
+  PROOF_APPROVED
+  IN_PRODUCTION
+  SHIPPED
+  DELIVERED
+  REFUSED
+  CANCELLED
+}
+
+/// Demande de devis d impression (jamais une commande ferme sans acceptation du devis puis validation du BAT).
+model PrintOrder {
+  id                 String       @id @default(uuid()) @db.Uuid
+  reference          String       @unique
+  merchantId         String       @map("merchant_id") @db.Uuid
+  createdById        String       @map("created_by_id") @db.Uuid
+  product            String
+  format             String?
+  quantity           Int
+  options            Json         @default("{}")
+  shippingCountry    String       @map("shipping_country")
+  contact            Json
+  notes              String?
+  visualSvg          String       @map("visual_svg")
+  status             PrintStatus  @default(RECEIVED)
+  quoteAmountCents   Int?         @map("quote_amount_cents")
+  quoteShippingCents Int?         @map("quote_shipping_cents")
+  quoteCurrency      Currency?    @map("quote_currency")
+  quoteNote          String?      @map("quote_note")
+  quotedAt           DateTime?    @map("quoted_at")
+  quoteDecidedAt     DateTime?    @map("quote_decided_at")
+  trackingRef        String?      @map("tracking_ref")
+  notifiedAt         DateTime?    @map("notified_at")
+  idempotencyKey     String       @map("idempotency_key")
+  createdAt          DateTime     @default(now()) @map("created_at")
+  updatedAt          DateTime     @updatedAt @map("updated_at")
+  merchant           Merchant     @relation(fields: [merchantId], references: [id])
+  proofs             PrintProof[]
+  events             PrintEvent[]
+
+  @@unique([merchantId, idempotencyKey])
+  @@index([merchantId, createdAt])
+  @@index([status, updatedAt])
+  @@map("print_orders")
+}
+
+/// Bon a tirer versionne : toute nouvelle version impose une nouvelle validation explicite du gerant.
+model PrintProof {
+  id          String     @id @default(uuid()) @db.Uuid
+  orderId     String     @map("order_id") @db.Uuid
+  version     Int
+  filename    String
+  mime        String
+  size        Int
+  data        Bytes
+  note        String?
+  decision    String? // APPROVED | CHANGES
+  comment     String?
+  decidedAt   DateTime?  @map("decided_at")
+  decidedById String?    @map("decided_by_id") @db.Uuid
+  createdAt   DateTime   @default(now()) @map("created_at")
+  order       PrintOrder @relation(fields: [orderId], references: [id])
+
+  @@unique([orderId, version])
+  @@map("print_proofs")
+}
+
+model PrintEvent {
+  id          String     @id @default(uuid()) @db.Uuid
+  orderId     String     @map("order_id") @db.Uuid
+  actorUserId String?    @map("actor_user_id") @db.Uuid
+  fromSupport Boolean    @default(false) @map("from_support")
+  kind        String
+  message     String?
+  createdAt   DateTime   @default(now()) @map("created_at")
+  order       PrintOrder @relation(fields: [orderId], references: [id])
+
+  @@index([orderId, createdAt])
+  @@map("print_events")
 }

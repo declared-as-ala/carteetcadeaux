@@ -28,7 +28,7 @@ export function SubscriptionPanel({ merchantId }: { merchantId: string }) {
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [dlg, setDlg] = useState<null | 'create' | 'pay' | 'edit'>(null);
-  const [c, setC] = useState({ planId: '', status: 'TRIAL', interval: 'MONTHLY', price: '', currency: 'EUR', trialDays: '14', discount: '0', discountNote: '' });
+  const [c, setC] = useState({ planId: '', status: 'TRIAL', interval: 'MONTHLY', price: '', currency: 'EUR', trialDays: '3', discount: '0', discountNote: '' });
   const [p, setP] = useState({ amount: '', method: 'TRANSFER', paidAt: today(), reference: '', note: '', extendPeriod: true });
   const [e, setE] = useState({ price: '', discount: '', discountNote: '', renewAt: '', endAt: '' });
   const load = useCallback(() => api<NonNullable<typeof data>>(`/v1/admin/merchants/${merchantId}/subscription`).then(setData).catch((x) => setMsg({ ok: false, t: x instanceof ApiError ? x.message : 'Erreur' })), [merchantId]);

@@ -515,6 +515,7 @@ export class AdminController {
       await tx.merchant.update({ where: { id }, data: { status } });
       // L'activation fixe le seuil : le programme est desormais verrouille.
       if (status === 'ACTIVE' && !m.program?.activatedAt) await tx.loyaltyProgram.update({ where: { merchantId: id }, data: { activatedAt: new Date() } });
+      if (status === 'ACTIVE') await this.billing.startTrialIfPending(ctx.user.id, id, tx);
       await this.audit.log({ actorUserId: ctx.user.id, merchantId: id, action: 'merchant.status_changed', targetType: 'merchant', targetId: id, metadata: { from: m.status, to: status } }, tx);
       await this.outbox.enqueue(tx,
         { room: Rooms.admin, event: 'merchant.status_changed', payload: { merchantId: id, name: m.name, from: m.status, to: status } },
@@ -583,7 +584,7 @@ export class AdminController {
   }
 
   /** Parametres de plateforme modifiables (documents juridiques, coordonnees, essai). Cles autorisees uniquement. */
-  static SETTING_KEYS = ['legal.cgu', 'legal.privacy', 'legal.mentions', 'contact.email', 'contact.phone', 'contact.address', 'trial.days', 'billing.graceDays', 'marketing.maxPerWeek'] as const;
+  static SETTING_KEYS = ['legal.cgu', 'legal.privacy', 'legal.mentions', 'contact.email', 'contact.phone', 'contact.address', 'trial.days', 'billing.graceDays', 'marketing.maxPerWeek', 'print.notifyEmail', 'print.products', 'legal.controller', 'legal.hosting', 'legal.retention'] as const;
 
   @Get('settings')
   @Access('admin')

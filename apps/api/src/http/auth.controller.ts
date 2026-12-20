@@ -5,7 +5,7 @@ import { E } from '../common/errors';
 import { AuditService } from '../common/audit.service';
 import { parse, z } from '../common/zod';
 import { PrismaService } from '../prisma.service';
-import { Access, COOKIE_NAME, CurrentCtx, Ctx } from '../auth/auth.guard';
+import { Access, COOKIE_NAME, CurrentCtx, Ctx, SPACE_COOKIE } from '../auth/auth.guard';
 import { AuthService } from '../auth/auth.service';
 
 
@@ -28,8 +28,9 @@ export class AuthController {
     return (v && v.length <= 64 ? v : undefined) || req.ip || req.socket.remoteAddress || 'unknown';
   }
 
-  private setCookie(res: Response, s: { token: string; expiresAt: Date }) {
-    res.cookie(COOKIE_NAME, s.token, { httpOnly: true, secure: this.cfg.cookieSecure, sameSite: 'lax', path: '/', expires: s.expiresAt });
+  /** Cookie propre a l'espace de la session : se connecter comme client ne remplace jamais la session pro ou admin. */
+  private setCookie(res: Response, s: { token: string; expiresAt: Date; kind: keyof typeof SPACE_COOKIE }) {
+    res.cookie(SPACE_COOKIE[s.kind], s.token, { httpOnly: true, secure: this.cfg.cookieSecure, sameSite: 'lax', path: '/', expires: s.expiresAt });
   }
 
   @Post('auth/register')
@@ -79,9 +80,11 @@ export class AuthController {
   @Post('auth/logout')
   @Access('any')
   @HttpCode(204)
-  async logout(@CurrentCtx() ctx: Ctx, @Res({ passthrough: true }) res: Response) {
+  async logout(@CurrentCtx() ctx: Ctx, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     await this.auth.logout(ctx.session.id);
-    res.clearCookie(COOKIE_NAME, { path: '/' });
+    // Deconnexion de CET espace uniquement (les autres espaces du navigateur restent connectes).
+    res.clearCookie(SPACE_COOKIE[ctx.session.kind], { path: '/' });
+    if (req.cookies?.[COOKIE_NAME]) res.clearCookie(COOKIE_NAME, { path: '/' });
   }
 
   /** Amorcage de l'interface : identite, espace, jeton CSRF, contexte commerce (derive cote serveur). */

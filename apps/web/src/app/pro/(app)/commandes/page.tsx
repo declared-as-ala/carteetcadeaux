@@ -1,0 +1,101 @@
+'use client';
+import { Package, Plus } from 'lucide-react';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { ApiError, api, fmtDate, newKey } from '@/lib/api';
+import { PrintBadge, PrintOrder } from '@/components/PrintBits';
+import { Dialog, EmptyState, Loading, Notice, PageHeader, Skeleton, Spinner, cx } from '@/components/ui';
+
+interface Catalog { products: { code: string; label: string; formats: string[]; options: string[] }[]; currency: string; defaults: Record<string, string | null>; signupUrl: string }
+
+/** Mes commandes Art Vision : demande de devis (jamais une commande ferme), suivi, devis, BAT. */
+function Inner() {
+  const q = useSearchParams();
+  const router = useRouter();
+  const [rows, setRows] = useState<PrintOrder[] | null>(null);
+  const [cat, setCat] = useState<Catalog | null>(null);
+  const [open, setOpen] = useState(q.get('nouveau') === '1');
+  const [step, setStep] = useState(0);
+  const [f, setF] = useState({ product: '', format: '', quantity: 50, options: [] as string[], shippingCountry: 'FR', name: '', phone: '', email: '', address: '', city: '', postalCode: '', notes: '' });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const key = useRef(newKey());
+  useEffect(() => { api<PrintOrder[]>('/v1/manager/print/orders').then(setRows).catch(() => setRows([])); }, []);
+  useEffect(() => {
+    api<Catalog>('/v1/manager/print/catalog').then((c) => {
+      setCat(c);
+      const p = c.products.find((x) => x.code === q.get('produit')) ?? c.products[0];
+      setF((x) => ({ ...x, product: p?.code ?? '', format: p?.formats[0] ?? '', shippingCountry: c.defaults.country ?? 'FR', name: c.defaults.name ?? '', phone: c.defaults.phone ?? '', email: c.defaults.email ?? '', address: c.defaults.address ?? '', city: c.defaults.city ?? '' }));
+    }).catch(() => undefined);
+  }, [q]);
+  const prod = cat?.products.find((p) => p.code === f.product);
+  async function submit() {
+    setBusy(true); setErr(null);
+    try {
+      const r = await api<PrintOrder & { notificationPending?: boolean }>('/v1/manager/print/orders', { method: 'POST', idem: key.current, body: {
+        product: f.product, format: f.format || undefined, quantity: f.quantity, options: f.options, shippingCountry: f.shippingCountry, notes: f.notes || undefined,
+        contact: { name: f.name, phone: f.phone, email: f.email, address: f.address, city: f.city, postalCode: f.postalCode || undefined } } });
+      key.current = newKey();
+      router.push(`/pro/commandes/${r.id}`);
+    } catch (e) { setErr(e instanceof ApiError ? e.message : 'Erreur'); } finally { setBusy(false); }
+  }
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF({ ...f, [k]: k === 'quantity' ? Number(e.target.value) : e.target.value });
+
+  return (
+    <div>
+      <PageHeader title="Mes commandes" subtitle="Supports imprimés par Art Vision aux couleurs de votre carte, avec votre QR code d’inscription. Chaque demande fait l’objet d’un devis : rien n’est imprimé ni facturé sans votre accord."
+        actions={<button className="btn btn-primary" onClick={() => { setStep(0); setOpen(true); }}><Plus aria-hidden className="h-4 w-4" />Nouvelle demande</button>} />
+      {!rows ? <Loading><Skeleton className="h-40" /></Loading> : rows.length === 0 ? <EmptyState icon={<Package className="h-5 w-5" />} title="Aucune commande" action={<button className="btn btn-primary mt-2" onClick={() => setOpen(true)}>Demander un devis</button>}>Affiches, chevalets, autocollants vitrine, cartes PVC, plaques plexiglas et supports NFC.</EmptyState> : (
+        <ul className="space-y-2">{rows.map((o) => (
+          <li key={o.id}><Link href={`/pro/commandes/${o.id}`} className="panel lift flex flex-wrap items-center justify-between gap-3 !py-4">
+            <span><span className="font-mono text-sm text-muted">{o.reference}</span> <span className="font-semibold text-ink">{o.productLabel}{o.format ? ` · ${o.format}` : ''} × {o.quantity}</span><span className="block text-xs text-muted">Demandée le {fmtDate(o.createdAt)}</span></span>
+            <PrintBadge s={o.status} /></Link></li>))}</ul>
+      )}
+      <Dialog wide open={open} onClose={() => !busy && setOpen(false)} title="Demander un devis à Art Vision" description="Aucun prix ni débit à cette étape : Art Vision vous envoie un devis, livraison comprise.">
+        {!cat ? <Skeleton className="h-40" /> : cat.products.length === 0 ? <Notice tone="info">Aucun produit n’est disponible pour le moment.</Notice> : (
+          <div className="grid gap-4">
+            <ol className="grid grid-cols-3 gap-2 text-xs font-bold">{['Produit', 'Coordonnées', 'Récapitulatif'].map((l, i) => <li key={l} className={cx('rounded-lg px-2 py-1.5 text-center', step === i ? 'bg-brand text-white' : 'bg-paper text-muted')}>{i + 1}. {l}</li>)}</ol>
+            {step === 0 && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="sm:col-span-2"><label className="label" htmlFor="pp">Produit</label><select id="pp" className="field" value={f.product} onChange={(e) => { const p = cat.products.find((x) => x.code === e.target.value); setF({ ...f, product: e.target.value, format: p?.formats[0] ?? '', options: [] }); }}>{cat.products.map((p) => <option key={p.code} value={p.code}>{p.label}</option>)}</select></div>
+                <div><label className="label" htmlFor="pf">Format</label><select id="pf" className="field" value={f.format} onChange={set('format')}>{prod?.formats.map((x) => <option key={x}>{x}</option>)}</select></div>
+                <div><label className="label" htmlFor="pq">Quantité</label><input id="pq" type="number" min={1} className="field" value={f.quantity} onChange={set('quantity')} /></div>
+                {prod && prod.options.length > 0 && <fieldset className="sm:col-span-2"><legend className="label">Options</legend><div className="flex flex-wrap gap-2">{prod.options.map((o) => <label key={o} className="flex min-h-[44px] items-center gap-2 rounded-xl bg-paper px-3 text-sm"><input type="checkbox" className="h-5 w-5 accent-[var(--brand)]" checked={f.options.includes(o)} onChange={(e) => setF({ ...f, options: e.target.checked ? [...f.options, o] : f.options.filter((x) => x !== o) })} />{o}</label>)}</div></fieldset>}
+                <div className="sm:col-span-2"><p className="label">Aperçu du visuel (votre design publié et votre QR d’inscription)</p>
+                  <div className="grid h-72 place-items-center rounded-2xl bg-paper p-3">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={`/api/v1/manager/print/preview?product=${f.product}&format=${encodeURIComponent(f.format)}`} alt="Aperçu du support" className="max-h-full max-w-full rounded-md shadow-card" /></div>
+                  <p className="hint">Support entier, sans recadrage. Le QR renvoie vers {cat.signupUrl}. Pour corriger le visuel, modifiez « Ma carte » ou votre logo, ou ajoutez une consigne.</p></div>
+                <div className="sm:col-span-2"><label className="label" htmlFor="pn">Consigne pour Art Vision (facultatif)</label><textarea id="pn" className="field !min-h-[80px] py-2" maxLength={1500} value={f.notes} onChange={set('notes')} /></div>
+              </div>
+            )}
+            {step === 1 && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div><label className="label" htmlFor="c1">Nom</label><input id="c1" className="field" value={f.name} onChange={set('name')} /></div>
+                <div><label className="label" htmlFor="c2">Téléphone</label><input id="c2" type="tel" className="field" value={f.phone} onChange={set('phone')} /></div>
+                <div className="sm:col-span-2"><label className="label" htmlFor="c3">E-mail</label><input id="c3" type="email" className="field" value={f.email} onChange={set('email')} /></div>
+                <div className="sm:col-span-2"><label className="label" htmlFor="c4">Adresse de livraison</label><input id="c4" className="field" value={f.address} onChange={set('address')} /></div>
+                <div><label className="label" htmlFor="c5">Code postal</label><input id="c5" className="field" value={f.postalCode} onChange={set('postalCode')} /></div>
+                <div><label className="label" htmlFor="c6">Ville</label><input id="c6" className="field" value={f.city} onChange={set('city')} /></div>
+                <div><label className="label" htmlFor="c7">Pays de livraison</label><select id="c7" className="field" value={f.shippingCountry} onChange={set('shippingCountry')}><option value="TN">Tunisie</option><option value="FR">France</option><option value="BE">Belgique</option></select></div>
+              </div>
+            )}
+            {step === 2 && (
+              <div className="rounded-2xl bg-paper p-4 text-sm">
+                <p><strong>{prod?.label}</strong>{f.format ? ` · ${f.format}` : ''} × {f.quantity}{f.options.length ? ` · ${f.options.join(', ')}` : ''}</p>
+                <p className="mt-1">Livraison : {[f.name, f.address, f.postalCode, f.city, f.shippingCountry].filter(Boolean).join(', ')}</p>
+                <p className="mt-2 text-muted">Vous recevrez un devis (livraison comprise, devise {cat.currency}). Vous pourrez ensuite l’accepter, puis valider le bon à tirer avant toute impression. L’impression est facturée séparément de l’abonnement.</p>
+              </div>
+            )}
+            {err && <Notice tone="danger">{err}</Notice>}
+            <div className="flex flex-wrap justify-between gap-2">
+              {step > 0 ? <button className="btn btn-ghost" onClick={() => setStep(step - 1)}>Retour</button> : <span />}
+              {step < 2 ? <button className="btn btn-primary" disabled={step === 1 && (!f.name || !f.phone || !f.email || !f.address || !f.city) || !f.product || f.quantity < 1} onClick={() => setStep(step + 1)}>Continuer</button>
+                : <button className="btn btn-accent" disabled={busy} onClick={submit}>{busy ? <Spinner /> : null}Demander un devis</button>}
+            </div>
+          </div>
+        )}
+      </Dialog>
+    </div>
+  );
+}
+export default function Commandes() { return <Suspense><Inner /></Suspense>; }

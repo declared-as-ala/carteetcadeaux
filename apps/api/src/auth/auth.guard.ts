@@ -7,7 +7,33 @@ import { safeEqual } from '../common/crypto';
 import { PrismaService } from '../prisma.service';
 import { AuthService } from './auth.service';
 
+/** Ancien cookie unique (encore accepte pour les sessions ouvertes avant la separation des espaces). */
 export const COOKIE_NAME = 'av_session';
+/**
+ * Un cookie PAR ESPACE : un client, un gerant et un administrateur peuvent etre connectes dans le meme navigateur sans
+ * que la connexion de l'un remplace la session (et donc le jeton CSRF) de l'autre.
+ */
+export const SPACE_COOKIE = { CLIENT: 'av_session_client', PRO: 'av_session_pro', ADMIN: 'av_session_admin' } as const;
+export type SpaceKind = keyof typeof SPACE_COOKIE;
+const HEADER_SPACE: Record<string, SpaceKind> = { client: 'CLIENT', pro: 'PRO', admin: 'ADMIN' };
+/** Espace vise par la requete : impose par la route, sinon annonce par l'interface (en-tete X-Space). */
+export function requestSpace(level: AccessLevel, header: unknown): SpaceKind | null {
+  if (level === 'client') return 'CLIENT';
+  if (level === 'pro' || level === 'manager') return 'PRO';
+  if (level === 'admin') return 'ADMIN';
+  return typeof header === 'string' ? HEADER_SPACE[header.toLowerCase()] ?? null : null;
+}
+/** Session de l'espace demande (cookie dedie, sinon ancien cookie s'il porte une session de ce meme espace). */
+export async function resolveSpaceSession(auth: AuthService, cookies: Record<string, string | undefined>, space: SpaceKind | null) {
+  if (space) {
+    const s = await auth.resolve(cookies[SPACE_COOKIE[space]]);
+    if (s && s.kind === space) return s;
+    const legacy = await auth.resolve(cookies[COOKIE_NAME]);
+    return legacy && legacy.kind === space ? legacy : null;
+  }
+  for (const name of [...Object.values(SPACE_COOKIE), COOKIE_NAME]) { const x = await auth.resolve(cookies[name]); if (x) return x; }
+  return null;
+}
 
 /**
  * client       : session CLIENT
@@ -40,8 +66,12 @@ export class AuthGuard implements CanActivate {
     const level = this.reflector.get<AccessLevel | undefined>('access', ec.getHandler());
     if (!level) return true; // route publique
     const req = ec.switchToHttp().getRequest();
-    const session = await this.auth.resolve(req.cookies?.[COOKIE_NAME]);
-    if (!session) throw E.unauthenticated();
+    const session = await resolveSpaceSession(this.auth, req.cookies ?? {}, requestSpace(level, req.headers['x-space']));
+    if (!session) {
+      // Connecte dans un AUTRE espace (ex. client sur une route pro) : acces refuse, pas « session expiree ».
+      const other = await resolveSpaceSession(this.auth, req.cookies ?? {}, null);
+      throw other ? E.forbidden() : E.unauthenticated();
+    }
 
     // CSRF : toute ecriture authentifiee exige le jeton lie a la session.
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {

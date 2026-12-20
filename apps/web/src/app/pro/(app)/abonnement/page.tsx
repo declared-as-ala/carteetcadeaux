@@ -7,9 +7,11 @@ import { SUB_STATUS, day, money } from '@/components/kit';
 import { Badge, EmptyState, Loading, Notice, PageHeader, Skeleton } from '@/components/ui';
 
 interface R {
-  subscription: null | { status: string; interval: string; priceCents: number; discountCents: number; currency: string; trialEndsAt: string | null; startAt: string | null; endAt: string | null; renewAt: string | null; plan: { name: string; features: string[] } | null };
+  subscription: null | { trialDays: number; trialPending: boolean; dueTodayCents: number; nextDueAt: string | null; timezone: string; status: string; interval: string; priceCents: number; discountCents: number; currency: string; trialEndsAt: string | null; startAt: string | null; endAt: string | null; renewAt: string | null; plan: { name: string; features: string[] } | null };
   invoices: { id: string; number: string; amountCents: number; currency: string; issuedAt: string; dueAt: string; status: string; label: string }[];
 }
+
+const when = (d: string, tz: string) => new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short', timeZone: tz }).format(new Date(d));
 
 export default function Abonnement() {
   const [r, setR] = useState<R | null>(null);
@@ -22,7 +24,14 @@ export default function Abonnement() {
       {!s ? <EmptyState icon={<CreditCard className="h-5 w-5" />} title="Aucun abonnement" action={<Link className="btn btn-primary mt-2" href="/pro/support">Contacter le support</Link>}>Contactez-nous pour démarrer votre abonnement.</EmptyState> : (
         <>
           {s.status === 'PENDING_PAYMENT' && <Notice tone="warn" className="mb-4">Votre abonnement est en attente de paiement. Contactez-nous pour régulariser : vos cartes et vos clients sont conservés.</Notice>}
-          {s.status === 'TRIAL' && s.trialEndsAt && <Notice tone="info" className="mb-4">Période d’essai jusqu’au {day(s.trialEndsAt)}. Toutes les fonctionnalités sont disponibles.</Notice>}
+          {s.status === 'TRIAL' && s.trialPending && <Notice tone="info" className="mb-4">Votre essai gratuit de {s.trialDays} jours démarrera à l’ouverture de votre programme (il n’est pas décompté pendant la préparation).</Notice>}
+          {s.status === 'TRIAL' && s.trialEndsAt && <Notice tone="info" className="mb-4">Essai gratuit jusqu’au {when(s.trialEndsAt, s.timezone)}. Toutes les fonctionnalités sont disponibles. Pour continuer ensuite, le règlement mensuel se fait manuellement (virement ou autre moyen convenu).</Notice>}
+          {s.status === 'EXPIRED' && <Notice tone="warn" className="mb-4">Votre période est expirée. Vos données sont conservées et le support reste accessible : contactez-nous pour régler et poursuivre.</Notice>}
+          <dl className="mb-4 grid gap-3 sm:grid-cols-3">
+            <div className="kpi"><dt className="kpi-label">Prix de la formule</dt><dd className="kpi-value ltr-keep">{money(Math.max(0, s.priceCents - s.discountCents), s.currency)}<span className="text-sm font-semibold text-muted"> / {s.interval === 'YEARLY' ? 'an' : 'mois'}</span></dd></div>
+            <div className="kpi"><dt className="kpi-label">Montant dû aujourd’hui</dt><dd className="kpi-value ltr-keep">{money(s.dueTodayCents, s.currency)}</dd>{s.status === 'TRIAL' && <dd className="mt-2 text-xs text-muted">Essai gratuit : aucun montant dû.</dd>}</div>
+            <div className="kpi"><dt className="kpi-label">Prochaine échéance</dt><dd className="kpi-value text-lg">{s.nextDueAt ? when(s.nextDueAt, s.timezone) : s.trialPending ? 'À l’ouverture + ' + s.trialDays + ' j' : '—'}</dd></div>
+          </dl>
           <section className="panel" aria-labelledby="of">
             <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 id="of" className="text-xl font-bold">{s.plan?.name ?? 'Abonnement Carte & Cadeaux'}</h2>
               <p className="mt-1 text-2xl font-extrabold ltr-keep">{money(Math.max(0, s.priceCents - s.discountCents), s.currency)} <span className="text-sm font-semibold text-muted">/ {s.interval === 'YEARLY' ? 'an' : 'mois'}</span></p></div>

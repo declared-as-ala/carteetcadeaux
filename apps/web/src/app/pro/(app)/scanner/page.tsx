@@ -23,7 +23,8 @@ type Phase =
 const ERR: Record<string, string> = {
   CARTE_INCONNUE: 'Carte inconnue. Vérifiez le QR ou le code de secours.',
   AUTRE_COMMERCE: 'Cette carte appartient à un autre commerce : elle ne peut pas être utilisée ici.',
-  SESSION_EXPIREE: 'Votre session a expiré. Reconnectez-vous.',
+  SESSION_EXPIREE: 'Votre session a expiré. Reconnectez-vous pour continuer.',
+  CSRF_INVALIDE: 'Requête refusée par sécurité : rechargez la page puis réessayez. Rien n’a été enregistré.',
   CADEAU_DEJA_UTILISE: 'Ce cadeau a déjà été utilisé.',
   CADEAU_ANNULE: 'Ce cadeau a été annulé.',
   COMMERCE_NON_ACTIF: 'Le service du commerce n’autorise pas cette opération (suspendu, fermé ou en préparation).',
@@ -253,7 +254,7 @@ export default function Scanner() {
               <p className="hint">Le client lit ce code sur sa carte numérique. La recherche se limite à votre commerce.</p>
             </form>
           )}
-          {resolveErr && <Notice tone="danger" className="mt-3">{resolveErr}</Notice>}
+          {resolveErr && <Notice tone="danger" className="mt-3">{resolveErr}{resolveErr.startsWith('Votre session a expiré') && <> <a className="font-bold underline" href="/pro/connexion">Se reconnecter</a></>}</Notice>}
           <CouponPanel writable={writable} online={online} />
         </section>
       )}

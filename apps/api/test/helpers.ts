@@ -44,7 +44,7 @@ export async function login(email: string, space: 'client' | 'pro' | 'admin' = '
   if (!u.passwordHash) await auth._setPasswordForTests(u.id, TEST_PASSWORD);
   const r = await request(app.getHttpServer()).post('/v1/auth/login').send({ email, password: TEST_PASSWORD, space });
   if (r.status !== 200) throw new Error(`login ${email} -> ${r.status} ${JSON.stringify(r.body)}`);
-  const cookie = (r.headers['set-cookie'] as unknown as string[]).find((c) => c.startsWith('av_session='))!.split(';')[0];
+  const cookie = (r.headers['set-cookie'] as unknown as string[]).find((c) => c.startsWith('av_session'))!.split(';')[0];
   return { cookie, csrf: r.body.csrfToken, kind: r.body.kind };
 }
 
@@ -52,7 +52,7 @@ export const loginAdmin = (email: string) => login(email, 'admin');
 
 export function api(c: Client | null, method: 'get' | 'post' | 'put' | 'patch' | 'delete', url: string, idem?: string) {
   let r = request(app.getHttpServer())[method](url);
-  if (c) r = r.set('Cookie', c.cookie).set('X-CSRF-Token', c.csrf);
+  if (c) r = r.set('Cookie', c.cookie).set('X-CSRF-Token', c.csrf).set('X-Space', c.kind.toLowerCase());
   if (idem) r = r.set('Idempotency-Key', idem);
   return r;
 }

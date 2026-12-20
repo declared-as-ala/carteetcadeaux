@@ -14,7 +14,7 @@ export async function generateMetadata(): Promise<Metadata> {
 const sample = { ...defaultDesign('#0B5743', '#E45906'), stampIcon: 'coffee' as const, title: 'Carte de fidélité' };
 
 export default async function Home() {
-  const { t } = await getDict();
+  const { t, lang } = await getDict();
   const h = t.home;
   const jsonLd = {
     '@context': 'https://schema.org', '@graph': [
@@ -36,7 +36,7 @@ export default async function Home() {
         {/* Hero */}
         <section className="relative overflow-hidden">
           <div aria-hidden className="pointer-events-none absolute -end-40 -top-40 h-[34rem] w-[34rem] rounded-full bg-accent/10 blur-3xl" />
-          <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 pb-16 pt-10 lg:grid-cols-[1.1fr_.9fr] lg:px-8 lg:pb-24 lg:pt-16">
+          <div className="mx-auto grid max-w-6xl items-center gap-6 px-4 pb-14 pt-7 sm:gap-10 lg:grid-cols-[1.1fr_.9fr] lg:px-8 lg:pb-24 lg:pt-16">
             <div className="rise">
               <p className="eyebrow">{h.eyebrow}</p>
               <h1 className="mt-3 text-[2.35rem] font-extrabold leading-[1.08] tracking-tight text-brand sm:text-5xl lg:text-[3.4rem]">{h.title}</h1>
@@ -51,7 +51,7 @@ export default async function Home() {
             </div>
             <div className="rise rise-2 relative mx-auto w-full max-w-sm">
               <div aria-hidden className="absolute -inset-4 -z-10 rounded-[36px] bg-white/70 shadow-card sm:-inset-6" />
-              <DesignedCard design={sample} name="Café du Port" stampCount={7} threshold={10} rewardLabel="Un café offert" cardRef="4F2A" />
+              <DesignedCard lang={lang} design={sample} name="Café du Port" stampCount={7} threshold={10} rewardLabel="Un café offert" cardRef="4F2A" />
               <div className="mt-4 flex items-center gap-3 rounded-2xl bg-white p-4 shadow-card">
                 <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><ScanLine aria-hidden className="h-5 w-5" /></span>
                 <p className="text-sm text-ink"><strong>+1</strong> · {h.how[1][0]}</p>

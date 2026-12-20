@@ -8,10 +8,10 @@ import { AuditService } from '../common/audit.service';
 import { MailService } from '../common/mail.service';
 import { RateLimitService } from '../common/rate-limit.service';
 import { PrismaService } from '../prisma.service';
-import { Access, COOKIE_NAME, CurrentCtx, Ctx } from '../auth/auth.guard';
+import { Access, CurrentCtx, Ctx, SPACE_COOKIE } from '../auth/auth.guard';
 import { AuthService } from '../auth/auth.service';
 import { hashPassword } from '../auth/password';
-import { BillingService } from '../billing/billing.service';
+import { BillingService, currencyForCountry, defaultTrialDays } from '../billing/billing.service';
 import { MarketingService } from '../marketing/marketing.service';
 import { slugSchema, sniffImage } from './admin.controller';
 
@@ -129,7 +129,7 @@ export class PublicController {
 
   /**
    * Cree en une transaction : compte gerant (mot de passe choisi), commerce EN PREPARATION, programme par defaut et
-   * abonnement d'essai (duree : offre choisie, sinon parametre `trial.days`, sinon 14 jours). Ouvre la session pro.
+   * abonnement d'essai (duree : offre choisie, sinon parametre `trial.days`, sinon 3 jours ; decompte a l'activation). Ouvre la session pro.
    * Le commerce ne peut etre active qu'apres verification de l'adresse e-mail et configuration du programme.
    */
   @Post('public/signup')
@@ -147,10 +147,13 @@ export class PublicController {
     if (await this.prisma.user.findUnique({ where: { normalizedEmail: email } })) throw new AppError(409, 'COMPTE_EXISTANT', 'Un compte existe déjà avec cette adresse. Connectez-vous à l’espace pro ou contactez-nous.');
     const slug = b.merchant.slug ?? (await this.suggest({ name: b.merchant.name })).slug;
     if (RESERVED.has(slug) || (await this.prisma.merchant.findUnique({ where: { slug } })) || (await this.prisma.merchantSlugAlias.findUnique({ where: { slug } }))) throw new AppError(409, 'SLUG_PRIS', 'Cette adresse de page est déjà utilisée.');
-    const plan = b.planId ? await this.prisma.plan.findFirst({ where: { id: b.planId, active: true, isPublic: true } }) : null;
+    // Offre rattachee au PAYS de facturation (TN -> TND, FR/BE -> EUR) ; sans offre choisie, l'offre publique de la devise.
+    const cur = currencyForCountry(b.merchant.country);
+    const plan = b.planId ? await this.prisma.plan.findFirst({ where: { id: b.planId, active: true, isPublic: true } })
+      : await this.prisma.plan.findFirst({ where: { active: true, isPublic: true, currency: cur, interval: 'MONTHLY' }, orderBy: { sortOrder: 'asc' } });
     if (b.planId && !plan) throw new AppError(404, 'OFFRE_INCONNUE', 'Offre introuvable.');
-    const trialSetting = await this.prisma.platformSetting.findUnique({ where: { key: 'trial.days' } });
-    const trialDays = plan?.trialDays || (typeof trialSetting?.value === 'number' ? trialSetting.value : 14);
+    if (plan && plan.currency !== cur) throw new AppError(409, 'OFFRE_DEVISE', `Cette offre est en ${plan.currency} : choisissez l’offre de votre pays de facturation.`);
+    const trialDays = plan?.trialDays ?? (await defaultTrialDays(this.prisma));
     const tz = b.merchant.country === 'TN' ? 'Africa/Tunis' : b.merchant.country === 'BE' ? 'Europe/Brussels' : 'Europe/Paris';
     const passwordHash = await hashPassword(b.account.password);
     const { user, merchant } = await this.prisma.$transaction(async (tx) => {
@@ -167,13 +170,13 @@ export class PublicController {
       return { user, merchant };
     });
     const s = await this.auth.openSession(user.id, 'PRO', merchant.id, req.headers['user-agent']);
-    res.cookie(COOKIE_NAME, s.token, { httpOnly: true, secure: this.cfg.cookieSecure, sameSite: 'lax', path: '/', expires: s.expiresAt });
+    res.cookie(SPACE_COOKIE.PRO, s.token, { httpOnly: true, secure: this.cfg.cookieSecure, sameSite: 'lax', path: '/', expires: s.expiresAt });
     // Verification de l'adresse (necessaire pour activer le commerce).
     const token = randomToken(32);
     await this.prisma.passwordToken.create({ data: { userId: user.id, purpose: 'VERIFY', tokenHash: sha256(token), expiresAt: new Date(Date.now() + 2 * 86400_000) } });
     const mail = await this.mail.deliver(user.email, {
       subject: 'Bienvenue sur Carte & Cadeaux', eyebrow: 'Inscription', title: `Bienvenue ${b.account.firstName} !`,
-      paragraphs: [`Votre espace ${merchant.name} est créé, avec une période d’essai de ${trialDays} jours.`, 'Confirmez votre adresse e-mail pour pouvoir activer votre programme de fidélité.'],
+      paragraphs: [`Votre espace ${merchant.name} est créé. Votre essai gratuit de ${trialDays} jours démarrera à l’ouverture de votre programme.`, 'Confirmez votre adresse e-mail pour pouvoir activer votre programme de fidélité.'],
       cta: { label: 'Confirmer mon adresse', url: `${this.cfg.publicBaseUrl}/verifier-email?token=${token}` },
     });
     return { csrfToken: s.csrfToken, merchantId: merchant.id, slug, trialDays, verificationEmailSent: mail.sent };
@@ -236,6 +239,7 @@ export class PublicController {
       await tx.$queryRaw`SELECT id FROM merchants WHERE id = ${m.id}::uuid FOR UPDATE`;
       await tx.merchant.update({ where: { id: m.id }, data: { status: 'ACTIVE', onboardingStep: null } });
       if (!m.program!.activatedAt) await tx.loyaltyProgram.update({ where: { id: m.program!.id }, data: { activatedAt: new Date() } });
+      await this.billing.startTrialIfPending(ctx.user.id, m.id, tx);
       await this.audit.log({ actorUserId: ctx.user.id, merchantId: m.id, action: 'merchant.status_changed', metadata: { from: 'PREPARATION', to: 'ACTIVE', by: 'manager_onboarding' } }, tx);
     });
     return { status: 'ACTIVE' };

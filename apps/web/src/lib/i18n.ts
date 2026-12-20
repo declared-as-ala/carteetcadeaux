@@ -26,8 +26,8 @@ const fr = {
   nav: { home: 'Accueil', features: 'Fonctionnalités', pricing: 'Tarifs', demo: 'Démonstration', sectors: 'Secteurs', faq: 'FAQ', contact: 'Contact', help: 'Aide', myCards: 'Mes cartes', pro: 'Espace pro', login: 'Se connecter', start: 'Essayer gratuitement', language: 'Langue', menu: 'Menu' },
   footer: { tagline: 'La carte de fidélité digitale des commerces de proximité, en France, en Belgique et en Tunisie.', product: 'Produit', company: 'Entreprise', legal: 'Informations légales', cgu: 'Conditions générales', privacy: 'Confidentialité', mentions: 'Mentions légales', admin: 'Administration', rights: 'Tous droits réservés.' },
   home: {
-    eyebrow: 'Carte de fidélité digitale', title: 'Fidélisez vos clients avec une carte qui tient dans leur téléphone.',
-    lead: 'Un QR code sur votre comptoir, une carte personnalisée à vos couleurs, des tampons validés en un geste. Sans application à installer, sans carton perdu.',
+    eyebrow: 'Carte de fidélité digitale', title: 'Fidélisez vos clients en un simple scan.',
+    lead: 'Créez votre carte de fidélité digitale personnalisée, sans application à télécharger.',
     ctaTry: 'Essayer gratuitement', ctaDemo: 'Voir la démonstration', ctaPricing: 'Découvrir les tarifs', ctaContact: 'Contacter l’équipe',
     noApp: 'Aucune application à télécharger', fiveMin: 'Prêt en quelques minutes', secure: 'Données protégées',
     howTitle: 'Comment ça marche ?', how: [
@@ -92,8 +92,8 @@ const en: Dict = {
   nav: { home: 'Home', features: 'Features', pricing: 'Pricing', demo: 'Demo', sectors: 'Industries', faq: 'FAQ', contact: 'Contact', help: 'Help', myCards: 'My cards', pro: 'Business login', login: 'Log in', start: 'Start free trial', language: 'Language', menu: 'Menu' },
   footer: { tagline: 'The digital loyalty card for local businesses in France, Belgium and Tunisia.', product: 'Product', company: 'Company', legal: 'Legal', cgu: 'Terms of service', privacy: 'Privacy', mentions: 'Legal notice', admin: 'Administration', rights: 'All rights reserved.' },
   home: {
-    eyebrow: 'Digital loyalty card', title: 'Keep customers coming back with a card that lives on their phone.',
-    lead: 'A QR code on your counter, a card in your colours, stamps validated in one tap. No app to install, no lost paper cards.',
+    eyebrow: 'Digital loyalty card', title: 'Build customer loyalty with a single scan.',
+    lead: 'Create your personalised digital loyalty card, with no app to download.',
     ctaTry: 'Start free trial', ctaDemo: 'See the demo', ctaPricing: 'See pricing', ctaContact: 'Contact us',
     noApp: 'No app to download', fiveMin: 'Ready in minutes', secure: 'Data protected',
     howTitle: 'How does it work?', how: [
@@ -156,8 +156,8 @@ const ar: Dict = {
   nav: { home: 'الرئيسية', features: 'المزايا', pricing: 'الأسعار', demo: 'عرض تجريبي', sectors: 'القطاعات', faq: 'الأسئلة الشائعة', contact: 'اتصل بنا', help: 'مساعدة', myCards: 'بطاقاتي', pro: 'فضاء المهنيين', login: 'تسجيل الدخول', start: 'جرّب مجانًا', language: 'اللغة', menu: 'القائمة' },
   footer: { tagline: 'بطاقة الولاء الرقمية للمحلات التجارية القريبة في فرنسا وبلجيكا وتونس.', product: 'المنتج', company: 'الشركة', legal: 'معلومات قانونية', cgu: 'الشروط العامة', privacy: 'الخصوصية', mentions: 'البيانات القانونية', admin: 'الإدارة', rights: 'جميع الحقوق محفوظة.' },
   home: {
-    eyebrow: 'بطاقة ولاء رقمية', title: 'حافظ على وفاء زبائنك ببطاقة في هواتفهم.',
-    lead: 'رمز QR على الكونتوار، بطاقة بألوانك، وطوابع تُصادق بلمسة واحدة. بدون تطبيق للتحميل وبدون بطاقات ورقية ضائعة.',
+    eyebrow: 'بطاقة ولاء رقمية', title: 'حافظ على وفاء زبائنك بمسح واحد.',
+    lead: 'أنشئ بطاقة ولائك الرقمية المخصّصة، دون أي تطبيق للتحميل.',
     ctaTry: 'جرّب مجانًا', ctaDemo: 'شاهد العرض التجريبي', ctaPricing: 'اكتشف الأسعار', ctaContact: 'تواصل مع الفريق',
     noApp: 'لا حاجة لأي تطبيق', fiveMin: 'جاهز في دقائق', secure: 'بيانات محمية',
     howTitle: 'كيف يعمل؟', how: [

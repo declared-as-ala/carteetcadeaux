@@ -28,7 +28,7 @@ export function LangSwitch({ compact }: { compact?: boolean }) {
 }
 
 /** En-tete du site public : navigation, langue, connexion, essai. Menu plein ecran sur mobile. */
-export function SiteHeader({ minimal }: { minimal?: boolean }) {
+export function SiteHeader({ minimal, clientFlow }: { minimal?: boolean; clientFlow?: boolean }) {
   const { t } = useI18n();
   const path = usePathname();
   const [open, setOpen] = useState(false);
@@ -47,7 +47,8 @@ export function SiteHeader({ minimal }: { minimal?: boolean }) {
         <div className="flex items-center gap-1">
           <span className="hidden sm:inline-flex"><LangSwitch compact /></span>
           <Link href="/connexion" className="hidden min-h-[44px] items-center rounded-lg px-3 text-[15px] font-bold text-brand hover:bg-brand-soft md:inline-flex">{t.nav.myCards}</Link>
-          {!minimal && <Link href="/inscription" className="cta-pill hidden sm:inline-flex"><span>{t.nav.start}</span><svg aria-hidden viewBox="0 0 16 16" className="h-3.5 w-3.5 rtl:rotate-180"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg></Link>}
+          {!clientFlow && <Link href="/pro/connexion" className="hidden min-h-[44px] items-center whitespace-nowrap rounded-lg px-3 text-[15px] font-bold text-ink hover:bg-paper lg:inline-flex">{t.nav.pro}</Link>}
+          {!minimal && !clientFlow && <Link href="/inscription" className="cta-pill hidden whitespace-nowrap sm:inline-flex"><span>{t.nav.start}</span><svg aria-hidden viewBox="0 0 16 16" className="h-3.5 w-3.5 rtl:rotate-180"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg></Link>}
           {!minimal && (
             <button className="grid h-11 w-11 place-items-center rounded-lg text-ink hover:bg-paper lg:hidden" aria-expanded={open} aria-controls="menu-mobile" onClick={() => setOpen((o) => !o)}>
               {open ? <X aria-hidden className="h-6 w-6" /> : <Menu aria-hidden className="h-6 w-6" />}<span className="sr-only">{t.nav.menu}</span>
@@ -95,10 +96,10 @@ export function SiteFooter() {
 }
 
 /** Coque des pages publiques et client (compatibilite : meme API que l'ancien PublicShell). */
-export function SiteShell({ children, narrow, minimal }: { children: React.ReactNode; narrow?: boolean; minimal?: boolean }) {
+export function SiteShell({ children, narrow, minimal, clientFlow }: { children: React.ReactNode; narrow?: boolean; minimal?: boolean; clientFlow?: boolean }) {
   return (
     <div className="flex min-h-dvh flex-col bg-paper">
-      <SiteHeader minimal={minimal} />
+      <SiteHeader minimal={minimal} clientFlow={clientFlow} />
       <main id="contenu" className={cx('mx-auto w-full flex-1 px-4 pb-12 pt-6', narrow ? 'max-w-2xl' : 'max-w-6xl lg:px-8')}>{children}</main>
       <SiteFooter />
     </div>

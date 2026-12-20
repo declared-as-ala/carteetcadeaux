@@ -67,15 +67,25 @@ function Stamp({ d, on, last, i }: { d: Design; on: boolean; last: boolean; i: n
   );
 }
 
+const L = {
+  fr: { left: (n: number) => `Encore ${n} passage${n > 1 ? 's' : ''} pour :`, ready: 'disponible !', toUse: (n: number) => `${n} cadeau${n > 1 ? 'x' : ''} à utiliser`, aria: (n: number, t: number) => `${n} tampons sur ${t}`, avail: (n: number) => `${n} cadeau${n > 1 ? 'x' : ''} disponible${n > 1 ? 's' : ''}` },
+  en: { left: (n: number) => `${n} more visit${n > 1 ? 's' : ''} for:`, ready: 'available!', toUse: (n: number) => `${n} reward${n > 1 ? 's' : ''} to use`, aria: (n: number, t: number) => `${n} stamps out of ${t}`, avail: (n: number) => `${n} reward${n > 1 ? 's' : ''} available` },
+  ar: { left: (n: number) => `تبقّى ${n} ${n > 1 ? 'زيارات' : 'زيارة'} للحصول على:`, ready: 'متاحة!', toUse: (n: number) => `${n} هدية للاستعمال`, aria: (n: number, t: number) => `${n} طوابع من ${t}`, avail: (n: number) => `${n} هدية متاحة` },
+};
+export type CardLang = keyof typeof L;
+
 export interface DesignedCardProps {
   design: Design; name: string; logoUrl?: string | null; stampCount: number; threshold: number; rewardLabel: string;
   rewardsAvailable?: number; cardRef?: string; compact?: boolean; offer?: string | null;
   /** Niveau du nom du commerce (h1 sur la page publique du commerce). */
   nameAs?: 'p' | 'h1' | 'h2';
+  /** Langue des textes de la carte (les noms et contenus saisis par le commerce ne sont jamais traduits). */
+  lang?: CardLang;
 }
 
 /** Carte de fidelite rendue selon le design publie du commerce (identique dans l'editeur, la carte client et les demos). */
-export function DesignedCard({ design: d, name, logoUrl, stampCount, threshold, rewardLabel, rewardsAvailable = 0, cardRef, compact, offer, nameAs: NameTag = 'p' }: DesignedCardProps) {
+export function DesignedCard({ design: d, name, logoUrl, stampCount, threshold, rewardLabel, rewardsAvailable = 0, cardRef, compact, offer, nameAs: NameTag = 'p', lang = 'fr' }: DesignedCardProps) {
+  const T = L[lang] ?? L.fr;
   const reward = d.rewardText || rewardLabel;
   const remaining = Math.max(0, threshold - stampCount);
   const bg: CSSProperties = d.background.type === 'image' && d.background.assetId
@@ -85,7 +95,7 @@ export function DesignedCard({ design: d, name, logoUrl, stampCount, threshold, 
       : { background: d.background.color };
   const cols = threshold <= 6 ? threshold : threshold <= 10 ? 5 : threshold <= 12 ? 6 : 7;
   return (
-    <section className="relative isolate overflow-hidden rounded-[24px] p-5 shadow-lift sm:p-6" style={{ ...bg, color: d.colors.text, fontFamily: FONT_STACK[d.font] }} aria-label={`Carte de fidélité ${d.displayName || name} : ${stampCount} tampons sur ${threshold}`}>
+    <section className="relative isolate overflow-hidden rounded-[24px] p-5 shadow-lift sm:p-6" style={{ ...bg, color: d.colors.text, fontFamily: FONT_STACK[d.font] }} aria-label={`${d.displayName || name} : ${T.aria(stampCount, threshold)}`}>
       <div aria-hidden className="pointer-events-none absolute -right-16 -top-16 -z-10 h-48 w-48 rounded-full opacity-20" style={{ background: d.colors.secondary }} />
       <header className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
@@ -106,12 +116,12 @@ export function DesignedCard({ design: d, name, logoUrl, stampCount, threshold, 
       </ol>
       <div className="mt-5 flex items-end justify-between gap-3">
         <p className="text-[15px] leading-snug">
-          {rewardsAvailable > 0 ? <strong>🎁 {reward} disponible !</strong> : remaining > 0 ? <>Encore <strong>{remaining}</strong> passage{remaining > 1 ? 's' : ''} pour : <strong>{reward}</strong></> : <strong>{reward}</strong>}
+          {rewardsAvailable > 0 ? <strong>🎁 {reward} {T.ready}</strong> : remaining > 0 ? <>{T.left(remaining)} <strong>{reward}</strong></> : <strong>{reward}</strong>}
         </p>
         <p className="tnum shrink-0 text-end text-2xl font-extrabold leading-none">{stampCount}<span className="text-base font-bold opacity-70">/{threshold}</span>
-          <span className="mt-1 block text-xs font-bold opacity-80" aria-label={`${rewardsAvailable} cadeau${rewardsAvailable > 1 ? 'x' : ''} disponible${rewardsAvailable > 1 ? 's' : ''}`}>🎁 {rewardsAvailable}</span></p>
+          <span className="mt-1 block text-xs font-bold opacity-80" aria-label={T.avail(rewardsAvailable)}>🎁 {rewardsAvailable}</span></p>
       </div>
-      {rewardsAvailable > 0 && <p className="mt-3 inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-bold" style={{ background: d.colors.secondary, color: '#fff' }}><Gift aria-hidden className="h-4 w-4" />{rewardsAvailable} cadeau{rewardsAvailable > 1 ? 'x' : ''} à utiliser</p>}
+      {rewardsAvailable > 0 && <p className="mt-3 inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-bold" style={{ background: d.colors.secondary, color: '#fff' }}><Gift aria-hidden className="h-4 w-4" />{T.toUse(rewardsAvailable)}</p>}
     </section>
   );
 }

@@ -9,7 +9,7 @@ import { Badge, Dialog, EmptyState, Loading, Notice, PageHeader, Skeleton, Spinn
 
 interface Sub { id: string; status: string; interval: string; priceCents: number; discountCents: number; currency: string; renewAt: string | null; endAt: string | null; merchant: { id: string; name: string; country: string; status: string }; plan: { name: string } | null }
 interface Plan { id: string; code: string; name: string; description: string | null; interval: 'MONTHLY' | 'YEARLY'; priceCents: number; currency: 'EUR' | 'TND'; trialDays: number; features: string[]; isPublic: boolean; active: boolean; sortOrder: number; promoLabel: string | null }
-const EMPTY = { code: '', name: '', description: '', interval: 'MONTHLY', price: '', currency: 'EUR', trialDays: '14', features: '', isPublic: true, active: true, sortOrder: '0', promoLabel: '' };
+const EMPTY = { code: '', name: '', description: '', interval: 'MONTHLY', price: '', currency: 'EUR', trialDays: '3', features: '', isPublic: true, active: true, sortOrder: '0', promoLabel: '' };
 
 function Inner() {
   const q = useSearchParams();

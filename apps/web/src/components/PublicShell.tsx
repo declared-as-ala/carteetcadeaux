@@ -20,6 +20,6 @@ export function BrandLogo({ width = 150, priority }: { width?: number; priority?
 }
 
 /** Coque des pages publiques et client : en-tete du site (langue, navigation) et pied de page. */
-export function PublicShell({ children, narrow = true, nav = true }: { children: ReactNode; narrow?: boolean; nav?: boolean }) {
-  return <SiteShell narrow={narrow} minimal={!nav}>{children}</SiteShell>;
+export function PublicShell({ children, narrow = true, nav = true, clientFlow }: { children: ReactNode; narrow?: boolean; nav?: boolean; clientFlow?: boolean }) {
+  return <SiteShell narrow={narrow} minimal={!nav} clientFlow={clientFlow}>{children}</SiteShell>;
 }

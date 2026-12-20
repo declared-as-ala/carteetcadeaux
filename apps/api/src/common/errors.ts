@@ -7,7 +7,7 @@ export class AppError extends HttpException {
   }
 }
 export const E = {
-  unauthenticated: () => new AppError(401, 'SESSION_EXPIREE', 'Votre session a expiré. Veuillez vous reconnecter.'),
+  unauthenticated: () => new AppError(401, 'SESSION_EXPIREE', 'Votre session a expiré. Reconnectez-vous pour continuer.'),
   forbidden: (m = 'Accès refusé.') => new AppError(403, 'ACCES_REFUSE', m),
   csrf: () => new AppError(403, 'CSRF_INVALIDE', 'Requête refusée (protection CSRF).'),
   cardUnknown: () => new AppError(404, 'CARTE_INCONNUE', 'Carte inconnue.'),

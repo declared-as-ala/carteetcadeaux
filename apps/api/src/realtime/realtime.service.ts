@@ -2,7 +2,7 @@ import { Inject, Injectable, Logger, OnApplicationShutdown } from '@nestjs/commo
 import type { Server as HttpServer } from 'node:http';
 import { Server, Socket } from 'socket.io';
 import { AppConfig } from '../config';
-import { COOKIE_NAME } from '../auth/auth.guard';
+import { requestSpace, resolveSpaceSession } from '../auth/auth.guard';
 import { AuthService } from '../auth/auth.service';
 import { PrismaService } from '../prisma.service';
 import { Rooms } from './outbox.service';
@@ -47,7 +47,8 @@ export class RealtimeService implements OnApplicationShutdown {
       try {
         const origin = socket.handshake.headers.origin;
         if (origin && !this.cfg.allowedOrigins.includes(origin)) return next(new Error('ORIGINE_REFUSEE'));
-        const session = await this.auth.resolve(parseCookies(socket.handshake.headers.cookie)[COOKIE_NAME]);
+        // Espace annonce par l'interface (?space=client|pro|admin) : cookie correspondant.
+        const session = await resolveSpaceSession(this.auth, parseCookies(socket.handshake.headers.cookie), requestSpace('any', socket.handshake.query?.space));
         if (!session) return next(new Error('NON_AUTHENTIFIE'));
         const data: SockData = { sessionId: session.id, userId: session.userId, kind: session.kind };
         if (session.kind === 'PRO' && session.activeMerchantId) {

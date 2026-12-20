@@ -9,11 +9,13 @@ export class ApiError extends Error {
 }
 
 let csrf: string | null = null;
+/** Espace de l'onglet (d'apres l'URL) : le serveur lit le cookie de session de CET espace. */
+export const currentSpace = () => (typeof location === 'undefined' ? 'client' : location.pathname.startsWith('/admin') ? 'admin' : location.pathname.startsWith('/pro') ? 'pro' : 'client');
 export async function uploadBinary<T = { logoUrl: string }>(path: string, file: File): Promise<T> {
   if (!csrf) await refreshMe().catch(() => undefined);
   let res: Response;
   try {
-    res = await fetch(`/api${path}`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': file.type, ...(csrf ? { 'X-CSRF-Token': csrf } : {}) }, body: file });
+    res = await fetch(`/api${path}`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': file.type, 'X-Space': currentSpace(), ...(csrf ? { 'X-CSRF-Token': csrf } : {}) }, body: file });
   } catch { throw new ApiError(0, 'RESEAU', 'Connexion perdue.'); }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiError(res.status, data.code ?? 'ERREUR', data.message ?? 'Erreur', data);
@@ -33,6 +35,7 @@ export async function api<T = unknown>(path: string, o: Opts = {}): Promise<T> {
     res = await fetch(`/api${path}`, {
       method, credentials: 'same-origin', signal: ctrl.signal, cache: 'no-store',
       headers: {
+        'X-Space': currentSpace(),
         ...(o.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         ...(method !== 'GET' && csrf ? { 'X-CSRF-Token': csrf } : {}),
         ...(o.idem ? { 'Idempotency-Key': o.idem } : {}),

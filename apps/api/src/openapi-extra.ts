@@ -7,6 +7,23 @@ type A = 'public' | 'session' | 'client' | 'pro' | 'manager' | 'admin';
 const r = (method: M, path: string, tag: string, access: A, summary: string, extra: { idem?: boolean; binary?: string; query?: string[]; returns?: string } = {}) => ({ method, path, tag, access, summary, ...extra });
 
 export const EXTRA_ROUTES = [
+  r('get', '/v1/manager/print/catalog', 'Impression', 'manager', 'Catalogue d’impression Art Vision (produits actifs)'),
+  r('get', '/v1/manager/print/preview', 'Impression', 'manager', 'Aperçu du visuel avec QR réel', { binary: 'image/svg+xml', query: ['product', 'format'] }),
+  r('post', '/v1/manager/print/orders', 'Impression', 'manager', 'Demande de devis (idempotente)', { idem: true }),
+  r('get', '/v1/manager/print/orders', 'Impression', 'manager', 'Mes demandes'),
+  r('get', '/v1/manager/print/orders/{id}', 'Impression', 'manager', 'Détail d’une demande'),
+  r('post', '/v1/manager/print/orders/{id}/quote', 'Impression', 'manager', 'Accepter ou refuser le devis'),
+  r('post', '/v1/manager/print/orders/{id}/proof', 'Impression', 'manager', 'Valider le BAT ou demander une correction'),
+  r('post', '/v1/manager/print/orders/{id}/cancel', 'Impression', 'manager', 'Annuler la demande'),
+  r('post', '/v1/manager/print/orders/{id}/messages', 'Impression', 'manager', 'Message à Art Vision'),
+  r('get', '/v1/admin/print/orders', 'Impression', 'admin', 'Demandes d’impression (filtres)', { query: ['status', 'country', 'merchantId'] }),
+  r('get', '/v1/admin/print/orders/{id}', 'Impression', 'admin', 'Détail'),
+  r('post', '/v1/admin/print/orders/{id}/quote', 'Impression', 'admin', 'Envoyer le devis (devise du commerce, livraison)'),
+  r('post', '/v1/admin/print/orders/{id}/proofs', 'Impression', 'admin', 'Nouveau BAT versionné'),
+  r('post', '/v1/admin/print/orders/{id}/status', 'Impression', 'admin', 'Production, expédition, livraison'),
+  r('post', '/v1/admin/print/orders/{id}/messages', 'Impression', 'admin', 'Message au commerce'),
+  r('get', '/v1/print/orders/{id}/visual.svg', 'Impression', 'session', 'Visuel demandé', { binary: 'image/svg+xml' }),
+  r('get', '/v1/print/proofs/{id}', 'Impression', 'session', 'Fichier du BAT', { binary: 'application/pdf' }),
   // Compte et sessions
   r('patch', '/v1/me/profile', 'Auth', 'session', 'Met à jour le profil (prénom, nom, téléphone, langue)'),
   r('get', '/v1/me/sessions', 'Auth', 'session', 'Sessions ouvertes de l’utilisateur'),

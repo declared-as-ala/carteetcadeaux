@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { ApiError, api } from '@/lib/api';
 import { LoginForm, RegisterForm } from '@/components/AuthForms';
 import { AuthLayout } from '@/components/AuthLayout';
@@ -11,6 +11,9 @@ function Inner() {
   const router = useRouter();
   const q = useSearchParams();
   const slug = q.get('slug');
+  // Nom du commerce d origine (affiche sur l ecran, retour a sa carte apres connexion).
+  const [mName, setMName] = useState<string | null>(null);
+  useEffect(() => { if (slug) api<{ name: string }>(`/v1/public/merchants/${slug}`).then((x) => setMName(x.name)).catch(() => undefined); }, [slug]);
   const [create, setCreate] = useState(q.get('mode') === 'create');
   const [err, setErr] = useState<string | null>(null);
 
@@ -29,7 +32,7 @@ function Inner() {
   return (
     <AuthLayout space="client">
       <div>
-        <p className="eyebrow">{create ? 'Nouvelle carte' : 'Mon espace client'}</p>
+        <p className="eyebrow">{mName ? `Carte de fidélité · ${mName}` : create ? 'Nouvelle carte' : 'Mon espace client'}</p>
         <h1 className="mt-1 text-[2rem] font-bold leading-tight text-brand">{create ? 'Créez votre compte' : 'Content de vous revoir'}</h1>
         <p className="mt-2 text-muted">
           {create ? 'Un e-mail et un mot de passe suffisent. Votre carte démarre à zéro tampon. Déjà inscrit ? Connectez-vous : la carte s’ajoutera à vos autres cartes.' : 'Connectez-vous pour retrouver vos cartes et vos cadeaux tels que vous les avez laissés.'}

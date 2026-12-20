@@ -14,7 +14,7 @@ interface Op { id: number; kind: 'purchase' | 'won' | 'used'; at: string }
  * Reproduit les regles reelles : un tampon par achat confirme, cadeau au seuil puis remise a zero, cadeau utilisable une fois.
  */
 export function Demo() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const d = t.demo;
   const [sector, setSector] = useState<Sector>('cafes');
   const info = t.sector[sector];
@@ -53,7 +53,7 @@ export function Demo() {
         <section aria-labelledby="dc" className="panel !p-6">
           <h2 id="dc" className="flex items-center gap-2 text-lg font-extrabold text-ink"><Smartphone aria-hidden className="h-5 w-5 text-accent" />{d.client}</h2>
           <div className="mx-auto mt-4 max-w-sm" aria-live="polite">
-            <DesignedCard design={design} name={info.name} stampCount={stamps} threshold={info.threshold} rewardLabel={info.reward} rewardsAvailable={rewards} cardRef="DEMO" />
+            <DesignedCard lang={lang} design={design} name={info.name} stampCount={stamps} threshold={info.threshold} rewardLabel={info.reward} rewardsAvailable={rewards} cardRef="DEMO" />
           </div>
         </section>
 

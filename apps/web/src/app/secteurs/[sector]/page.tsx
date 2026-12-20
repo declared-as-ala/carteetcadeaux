@@ -21,7 +21,7 @@ export default async function SectorPage({ params }: { params: Promise<{ sector:
   const { sector } = await params;
   if (!(SECTORS as readonly string[]).includes(sector)) notFound();
   const s = sector as Sector;
-  const { t } = await getDict();
+  const { t, lang } = await getDict();
   const d = t.sector[s];
   const [primary, accent] = SECTOR_COLORS[s];
   const design = { ...defaultDesign(primary, accent), stampIcon: SECTOR_ICON[s] as IconKey, title: t.sectors.example };
@@ -38,7 +38,7 @@ export default async function SectorPage({ params }: { params: Promise<{ sector:
           <p className="mt-4 text-lg text-muted">{d.intro}</p>
           <div className="mt-6 flex flex-wrap gap-3"><Link href="/inscription" className="btn btn-accent btn-lg">{t.sectors.cta}</Link><Link href="/demo" className="btn btn-ghost btn-lg">{t.nav.demo}</Link></div>
         </div>
-        <div className="mx-auto w-full max-w-sm"><DesignedCard design={design} name={d.name} stampCount={Math.max(1, d.threshold - 2)} threshold={d.threshold} rewardLabel={d.reward} cardRef="0001" /></div>
+        <div className="mx-auto w-full max-w-sm"><DesignedCard lang={lang} design={design} name={d.name} stampCount={Math.max(1, d.threshold - 2)} threshold={d.threshold} rewardLabel={d.reward} cardRef="0001" /></div>
       </section>
       <section className="mt-12 grid gap-6 lg:grid-cols-2">
         <div className="panel !p-7"><h2 className="text-xl font-extrabold text-brand">{t.sectors.benefits}</h2>

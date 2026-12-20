@@ -29,8 +29,18 @@ export const addPeriod = (d: Date, interval: BillingInterval) => {
   if (interval === 'YEARLY') x.setUTCFullYear(x.getUTCFullYear() + 1); else x.setUTCMonth(x.getUTCMonth() + 1);
   return x;
 };
+/** Date et heure de fin dans le fuseau du commerce. */
+export const fmtEnd = (d: Date, tz: string) => new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short', timeZone: tz }).format(d);
 export const money = (cents: number, cur: Currency) =>
   new Intl.NumberFormat(cur === 'TND' ? 'fr-TN' : 'fr-FR', { style: 'currency', currency: cur, minimumFractionDigits: cur === 'TND' ? 3 : 2 }).format(cur === 'TND' ? cents / 1000 : cents / 100);
+/** Devise de facturation deduite du PAYS du commerce (jamais de la langue) : Tunisie -> TND, Europe (FR, BE) -> EUR. */
+export const currencyForCountry = (country: string | null | undefined): Currency => (country === 'TN' ? 'TND' : 'EUR');
+/** Duree d'essai par defaut : parametre `trial.days`, sinon 3 jours (decision validee). */
+export async function defaultTrialDays(t: { platformSetting: { findUnique: (a: { where: { key: string } }) => Promise<{ value: unknown } | null> } }) {
+  const s = await t.platformSetting.findUnique({ where: { key: 'trial.days' } });
+  const n = Number(s?.value);
+  return Number.isInteger(n) && n >= 0 && n <= 365 ? n : 3;
+}
 /** Unite mineure : centimes pour EUR, millimes pour TND (1 TND = 1000 millimes). */
 export const minorUnit = (cur: Currency) => (cur === 'TND' ? 1000 : 100);
 
@@ -53,13 +63,20 @@ export class BillingService {
     const run = async (t: Tx) => {
       const plan = b.planId ? await t.plan.findUnique({ where: { id: b.planId } }) : null;
       if (b.planId && !plan) throw new AppError(404, 'OFFRE_INCONNUE', 'Offre introuvable.');
+      const merchant = await t.merchant.findUniqueOrThrow({ where: { id: merchantId }, select: { country: true, status: true } });
+      const currency = b.currency ?? plan?.currency ?? currencyForCountry(merchant.country);
+      if (plan && plan.currency !== currencyForCountry(merchant.country) && !b.currency) {
+        throw new AppError(409, 'OFFRE_DEVISE', `Cette offre est en ${plan.currency} : elle ne correspond pas au pays de facturation du commerce.`);
+      }
       const interval = b.interval ?? plan?.interval ?? 'MONTHLY';
       const start = b.startAt ?? new Date();
-      const trialDays = b.trialDays ?? plan?.trialDays ?? 0;
-      const trialEndsAt = b.status === 'TRIAL' && trialDays > 0 ? new Date(start.getTime() + trialDays * 86400_000) : null;
+      const trialDays = b.trialDays ?? plan?.trialDays ?? (await defaultTrialDays(t));
+      // L'essai (72 h pour 3 jours) ne demarre qu'a la premiere activation EFFECTIVE du commerce : rien n'est consomme
+      // pendant la preparation. Il ne redemarre jamais ensuite (trialEndsAt n'est jamais remis a null).
+      const trialEndsAt = b.status === 'TRIAL' && trialDays > 0 && merchant.status === 'ACTIVE' ? new Date(start.getTime() + trialDays * 86400_000) : null;
       const sub = await t.subscription.create({ data: {
         merchantId, planId: plan?.id ?? null, status: b.status, interval,
-        priceCents: b.priceCents ?? plan?.priceCents ?? 0, currency: b.currency ?? plan?.currency ?? 'EUR',
+        priceCents: b.priceCents ?? plan?.priceCents ?? 0, currency, trialDays: b.status === 'TRIAL' ? trialDays : 0,
         discountCents: b.discountCents ?? 0, discountNote: b.discountNote ?? null,
         trialEndsAt, startAt: b.status === 'PREPARATION' ? null : start,
         renewAt: b.status === 'TRIAL' ? trialEndsAt : b.status === 'ACTIVE' ? addPeriod(start, interval) : null,
@@ -84,13 +101,33 @@ export class BillingService {
       const data: Prisma.SubscriptionUpdateInput = { status: to };
       if (to === 'ACTIVE' && (!s.endAt || s.endAt < now)) { data.startAt = s.startAt ?? now; data.endAt = addPeriod(now, s.interval); data.renewAt = data.endAt; data.reminderSentAt = null; }
       if (to === 'CANCELLED') data.cancelledAt = now;
-      if (to === 'TRIAL' && !s.trialEndsAt) { data.trialEndsAt = new Date(now.getTime() + 14 * 86400_000); data.renewAt = data.trialEndsAt; }
+      if (to === 'TRIAL' && !s.trialEndsAt) {
+        const m = await tx.merchant.findUniqueOrThrow({ where: { id: s.merchantId }, select: { status: true } });
+        const days = s.trialDays || (await defaultTrialDays(tx));
+        data.trialDays = days;
+        if (m.status === 'ACTIVE') { data.trialEndsAt = new Date(now.getTime() + days * 86400_000); data.renewAt = data.trialEndsAt; }
+      }
       const u = await tx.subscription.update({ where: { id: s.id }, data });
       await tx.subscriptionEvent.create({ data: { subscriptionId: s.id, actorUserId: actorId, kind: 'status_changed', fromStatus: s.status, toStatus: to, metadata: reason ? { reason } : undefined } });
       await tx.merchant.update({ where: { id: s.merchantId }, data: { subscriptionStatus: LEGACY[to] } });
       await this.audit.log({ actorUserId: actorId, merchantId: s.merchantId, action: 'subscription.status_changed', targetType: 'subscription', targetId: s.id, metadata: { from: s.status, to } }, tx);
       return u;
     });
+  }
+
+/**
+   * Demarre l'essai en attente au moment de la premiere activation effective du commerce (idempotent : un essai deja
+   * demarre n'est jamais relance, meme apres suspension puis reactivation).
+   */
+  async startTrialIfPending(actorId: string | null, merchantId: string, tx: Tx) {
+    const s = await tx.subscription.findFirst({ where: { merchantId, status: 'TRIAL', trialEndsAt: null }, orderBy: { createdAt: 'desc' } });
+    if (!s) return null;
+    const now = new Date();
+    const days = s.trialDays || (await defaultTrialDays(tx));
+    const end = new Date(now.getTime() + days * 86400_000);
+    await tx.subscription.update({ where: { id: s.id }, data: { trialDays: days, trialEndsAt: end, renewAt: end, startAt: s.startAt ?? now, reminderSentAt: null } });
+    await tx.subscriptionEvent.create({ data: { subscriptionId: s.id, actorUserId: actorId, kind: 'trial_started', metadata: { endsAt: end.toISOString(), days } } });
+    return end;
   }
 
   /** Numero de facture sequentiel par annee (CC-2026-00001). Unicite garantie par contrainte + nouvel essai. */
@@ -168,9 +205,13 @@ export class BillingService {
     const unpaid = await this.prisma.subscription.findMany({ where: { status: 'PENDING_PAYMENT', updatedAt: { lt: new Date(now.getTime() - graceDays * 86400_000) } }, select: { id: true } });
     for (const d of unpaid) { await this.changeStatus(null, d.id, 'EXPIRED', `impayé depuis plus de ${graceDays} jours`).catch(() => undefined); changed++; }
 
+    // Rappel : 24 h avant la fin d'un essai, 7 jours avant l'echeance d'un abonnement actif.
     const soon = await this.prisma.subscription.findMany({
-      where: { status: { in: ['ACTIVE', 'TRIAL'] }, reminderSentAt: null, renewAt: { gt: now, lt: new Date(now.getTime() + 7 * 86400_000) } },
-      include: { merchant: { select: { name: true, memberships: { where: { role: 'MANAGER', status: 'ACTIVE' }, select: { user: { select: { email: true } } } } } } },
+      where: { reminderSentAt: null, OR: [
+        { status: 'TRIAL', trialEndsAt: { gt: now, lt: new Date(now.getTime() + 24 * 3600_000) } },
+        { status: 'ACTIVE', renewAt: { gt: now, lt: new Date(now.getTime() + 7 * 86400_000) } },
+      ] },
+      include: { merchant: { select: { name: true, timezone: true, memberships: { where: { role: 'MANAGER', status: 'ACTIVE' }, select: { user: { select: { email: true } } } } } } },
     });
     for (const s of soon) {
       const claimed = await this.prisma.subscription.updateMany({ where: { id: s.id, reminderSentAt: null }, data: { reminderSentAt: now } });
@@ -179,8 +220,8 @@ export class BillingService {
         await this.mail.deliver(m.user.email, {
           subject: `${s.status === 'TRIAL' ? 'Votre essai' : 'Votre abonnement'} arrive à échéance`, eyebrow: 'Abonnement',
           title: s.status === 'TRIAL' ? 'Votre période d’essai se termine bientôt' : 'Votre abonnement arrive à échéance',
-          paragraphs: [`L’abonnement Carte & Cadeaux de ${s.merchant.name} arrive à échéance le ${s.renewAt!.toLocaleDateString('fr-FR')}.`, 'Contactez-nous pour le renouveler. Vos cartes, clients et cadeaux sont conservés dans tous les cas.'],
-          facts: [['Commerce', s.merchant.name], ['Échéance', s.renewAt!.toLocaleDateString('fr-FR')]],
+          paragraphs: [s.status === 'TRIAL' ? `L’essai gratuit de ${s.merchant.name} se termine le ${fmtEnd(s.trialEndsAt ?? s.renewAt!, s.merchant.timezone)}. Pour continuer, réglez l’abonnement mensuel (${money(Math.max(0, s.priceCents - s.discountCents), s.currency)}) par virement ou autre moyen convenu avec l’équipe.` : `L’abonnement Carte & Cadeaux de ${s.merchant.name} arrive à échéance le ${fmtEnd(s.renewAt!, s.merchant.timezone)}.`, 'Vos cartes, clients et cadeaux sont conservés dans tous les cas.'],
+          facts: [['Commerce', s.merchant.name], ['Fin', fmtEnd((s.status === 'TRIAL' ? s.trialEndsAt : s.renewAt) ?? s.renewAt!, s.merchant.timezone)]],
           cta: { label: 'Ouvrir mon espace', url: `${this.cfg.publicBaseUrl}/pro/abonnement` },
           footnote: 'Message de service lié à votre abonnement.',
         });

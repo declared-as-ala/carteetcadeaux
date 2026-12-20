@@ -136,11 +136,34 @@ async function seedDemo() {
   } else console.log('\nMots de passe inchangés (comptes déjà initialisés).');
 }
 
+/**
+ * Offres validees : mensuel 20 DT (Tunisie, TND) et 20 EUR (Europe), 3 jours gratuits, reglement manuel.
+ * Idempotent : apercu par defaut, ecriture seulement avec --apply ; une offre existante (meme code) n est jamais dupliquee
+ * ni modifiee (elle reste editable dans l administration). Aucun abonnement existant n est touche.
+ */
+export const VALIDATED_PLANS = [
+  { code: "mensuel-tn", name: "Formule mensuelle", description: "Tunisie : 3 jours gratuits, puis 20 DT par mois. Règlement manuel (virement ou autre moyen convenu).", interval: "MONTHLY" as const, priceCents: 20000, currency: "TND" as const, trialDays: 3, sortOrder: 10 },
+  { code: "mensuel-eu", name: "Formule mensuelle", description: "Europe (France, Belgique) : 3 jours gratuits, puis 20 € par mois. Règlement manuel (virement ou autre moyen convenu).", interval: "MONTHLY" as const, priceCents: 2000, currency: "EUR" as const, trialDays: 3, sortOrder: 20 },
+];
+async function seedPlans(apply: boolean) {
+  const features = ["Cartes clients illimitées", "Éditeur visuel de carte", "QR code et affiches à télécharger", "Scanner sur téléphone", "Statistiques", "Campagnes et coupons", "Comptes salariés", "Support par ticket"];
+  for (const p of VALIDATED_PLANS) {
+    const ex = await prisma.plan.findUnique({ where: { code: p.code } });
+    if (ex) { console.log(`= ${p.code} existe déjà (${ex.priceCents} ${ex.currency}, ${ex.trialDays} j) : inchangée`); continue; }
+    console.log(`${apply ? "+" : "~"} ${p.code} : ${p.priceCents / (p.currency === "TND" ? 1000 : 100)} ${p.currency}/mois, ${p.trialDays} jours d essai${apply ? "" : " (aperçu, relancer avec --apply)"}`);
+    if (apply) await prisma.plan.create({ data: { ...p, features, isPublic: true, active: true } });
+  }
+  const t = await prisma.platformSetting.findUnique({ where: { key: "trial.days" } });
+  if (!t) { console.log(`${apply ? "+" : "~"} réglage trial.days = 3`); if (apply) await prisma.platformSetting.create({ data: { key: "trial.days", value: 3 } }); }
+  else console.log(`= réglage trial.days = ${JSON.stringify(t.value)} (inchangé)`);
+}
+
 async function main() {
   const cmd = process.argv[2];
   if (cmd === 'admin') await seedAdmin();
   else if (cmd === 'demo') await seedDemo();
-  else throw new Error('Usage : node dist/seed.js <admin|demo>');
+  else if (cmd === 'plans') await seedPlans(process.argv.includes('--apply'));
+  else throw new Error('Usage : node dist/seed.js <admin|demo|plans [--apply]>');
   await prisma.$disconnect();
 }
 main().catch(async (e) => { console.error(e instanceof Error ? e.message : e); await prisma.$disconnect(); process.exit(1); });

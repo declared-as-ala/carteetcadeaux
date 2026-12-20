@@ -1,5 +1,5 @@
 'use client';
-import { CreditCard, Inbox, LayoutDashboard, LifeBuoy, ScrollText, Settings, ShieldCheck, Store } from 'lucide-react';
+import { Printer, CreditCard, Inbox, LayoutDashboard, LifeBuoy, ScrollText, Settings, ShieldCheck, Store } from 'lucide-react';
 import { api, setCsrf } from '@/lib/api';
 import { useMe } from '@/lib/useMe';
 import { AppShell, NavItem } from '@/components/AppShell';
@@ -20,6 +20,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     { href: '/admin/commerces', label: 'Commerces', icon: <Store className={ic} /> },
     { href: '/admin/abonnements', label: 'Abonnements', icon: <CreditCard className={ic} /> },
     { href: '/admin/support', label: 'Support', icon: <LifeBuoy className={ic} /> },
+    { href: '/admin/impressions', label: 'Impressions', icon: <Printer className={ic} />, primary: false },
     { href: '/admin/demandes', label: 'Demandes', icon: <Inbox className={ic} />, primary: false },
     { href: '/admin/audit', label: 'Audit & alertes', icon: <ScrollText className={ic} />, primary: false },
     { href: '/admin/parametres', label: 'Paramètres', icon: <Settings className={ic} />, primary: false },

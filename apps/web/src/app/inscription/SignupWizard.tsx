@@ -18,10 +18,14 @@ function Wizard({ plans }: { plans: PublicPlan[] }) {
   const s = t.signup;
   const router = useRouter();
   const q = useSearchParams();
-  const [step, setStep] = useState(plans.length ? 0 : 1);
+  const [step, setStep] = useState(0);
   const [planId, setPlanId] = useState<string | null>(q.get('plan'));
   const [acc, setAcc] = useState({ firstName: '', lastName: '', email: '', phone: '', password: '' });
-  const [m, setM] = useState({ name: '', slug: '', category: 'cafes', country: 'FR', city: '', phone: '' });
+  const [m, setM] = useState({ name: '', slug: '', category: 'cafes', country: ['TN', 'FR', 'BE'].includes(q.get('country') ?? '') ? q.get('country')! : 'FR', city: '', phone: '' });
+  // Zone de facturation : TN -> TND, FR/BE -> EUR. Jamais deduite de la langue ; aucune conversion.
+  const cur = m.country === 'TN' ? 'TND' : 'EUR';
+  const zonePlans = plans.filter((p) => p.currency === cur);
+  const setZone = (tn: boolean) => { setM((x) => ({ ...x, country: tn ? 'TN' : x.country === 'TN' ? 'FR' : x.country })); setPlanId(null); };
   const [terms, setTerms] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -77,7 +81,10 @@ function Wizard({ plans }: { plans: PublicPlan[] }) {
         {step === 0 && (
           <fieldset className="grid gap-3">
             <legend className="label">{s.step1}</legend>
-            {plans.map((p) => (
+            <div role="group" aria-label="Pays de facturation" className="grid grid-cols-2 gap-1 rounded-2xl bg-paper p-1">
+              {([[true, 'Tunisie (DT)'], [false, 'Europe (€)']] as const).map(([tn, l]) => <button key={l} type="button" aria-pressed={(m.country === 'TN') === tn} onClick={() => setZone(tn)} className={cx('min-h-[44px] rounded-xl text-sm font-bold', (m.country === 'TN') === tn ? 'bg-brand text-white' : 'text-muted')}>{l}</button>)}
+            </div>
+            {zonePlans.map((p) => (
               <label key={p.id} className={cx('flex cursor-pointer items-start gap-3 rounded-2xl border p-4', planId === p.id ? 'border-brand bg-brand-soft' : 'border-line bg-white')}>
                 <input type="radio" name="plan" className="mt-1 h-5 w-5 accent-[var(--brand)]" checked={planId === p.id} onChange={() => setPlanId(p.id)} />
                 <span className="flex-1"><span className="font-bold text-ink">{p.name}</span> · <span className="ltr-keep font-semibold">{money(p.priceCents, p.currency)}</span> {p.interval === 'MONTHLY' ? t.pricing.perMonth : t.pricing.perYear}
@@ -106,7 +113,7 @@ function Wizard({ plans }: { plans: PublicPlan[] }) {
               <div className="flex items-center rounded-xl border border-[color:var(--field-line)] bg-white ps-3 focus-within:ring-2 focus-within:ring-accent"><span className="ltr-keep shrink-0 text-sm text-muted">carteetcadeaux.com/c/</span>
                 <input id="sl" className="min-h-[48px] w-full bg-transparent px-1 outline-none ltr-keep" value={m.slug} pattern="[a-z0-9]([a-z0-9\-]*[a-z0-9])?" onChange={(e) => { slugTouched.current = true; setM({ ...m, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') }); }} spellCheck={false} autoComplete="off" /></div></div>
             <div><label className="label" htmlFor="ca">{s.category}</label><select id="ca" className="field" value={m.category} onChange={(e) => setM({ ...m, category: e.target.value })}>{SECTORS.map((x) => <option key={x} value={x}>{t.sector[x].name}</option>)}</select></div>
-            <div><label className="label" htmlFor="co">{s.country}</label><select id="co" className="field" value={m.country} onChange={(e) => setM({ ...m, country: e.target.value })}><option value="FR">France</option><option value="BE">Belgique</option><option value="TN">Tunisie</option></select></div>
+            <div><label className="label" htmlFor="co">{s.country}</label><select id="co" className="field" value={m.country} onChange={(e) => { setM({ ...m, country: e.target.value }); if ((e.target.value === 'TN') !== (m.country === 'TN')) setPlanId(null); }}><option value="FR">France</option><option value="BE">Belgique</option><option value="TN">Tunisie</option></select><p className="hint">Détermine la devise de l’abonnement ({cur === 'TND' ? 'DT' : '€'}).</p></div>
             <div><label className="label" htmlFor="ci">{s.city}</label><input id="ci" className="field" maxLength={80} value={m.city} onChange={(e) => setM({ ...m, city: e.target.value })} autoComplete="address-level2" /></div>
             <div><label className="label" htmlFor="mp">{s.phone}</label><input id="mp" type="tel" className="field" maxLength={30} value={m.phone} onChange={(e) => setM({ ...m, phone: e.target.value })} /></div>
             <label className="flex items-start gap-3 sm:col-span-2"><input type="checkbox" className="mt-1 h-5 w-5 accent-[var(--brand)]" checked={terms} onChange={(e) => setTerms(e.target.checked)} required />

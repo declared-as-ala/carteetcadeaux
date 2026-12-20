@@ -122,6 +122,7 @@ describe('Phase 3 — abonnements, tableau de bord et support', () => {
 
   it('essai -> paiement manuel -> actif + facture payée ; encaissé séparé par devise', async () => {
     const admin = await adminSession();
+    await prisma.merchant.update({ where: { id: w.A.id }, data: { country: 'TN' } }); // offre TND = commerce facture en Tunisie
     const plan = await api(admin, 'post', '/v1/admin/plans').send({ code: 'essentiel-tnd', name: 'Essentiel', interval: 'MONTHLY', priceCents: 39000, currency: 'TND', trialDays: 14, features: ['Cartes illimitées'] }).expect(201);
     const sub = await api(admin, 'post', `/v1/admin/merchants/${w.A.id}/subscriptions`).send({ planId: plan.body.id, status: 'TRIAL' }).expect(201);
     expect(sub.body.currency).toBe('TND');
