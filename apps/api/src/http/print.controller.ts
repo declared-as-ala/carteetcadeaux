@@ -19,12 +19,12 @@ import { idemKey } from './pro.controller';
  * AUCUN prix n'est affiche ici : chaque demande donne lieu a un devis (livraison comprise) envoye par Art Vision.
  */
 export const PRINT_CATALOG = [
-  { code: 'poster', label: 'Affiche', formats: ['A4', 'A5', 'A6'], options: ['Papier mat', 'Papier brillant', 'Plastification'], visual: { A4: 'a4', A5: 'a5', A6: 'a6' } },
-  { code: 'counter', label: 'Chevalet de comptoir', formats: ['100 × 140 mm', 'A5'], options: ['Recto', 'Recto verso'], visual: { default: 'counter' } },
-  { code: 'sticker', label: 'Autocollant vitrine', formats: ['Rond 15 cm', 'Carré 20 cm'], options: ['Pose intérieure (lecture à travers la vitre)', 'Pose extérieure'], visual: { default: 'square' } },
-  { code: 'pvc', label: 'Cartes PVC', formats: ['85 × 54 mm'], options: ['Recto', 'Recto verso'], visual: { default: 'a6' } },
-  { code: 'plexi', label: 'Plaque en plexiglas', formats: ['A5', 'A4'], options: ['Support de comptoir', 'Fixation murale'], visual: { A4: 'a4', A5: 'a5' } },
-  { code: 'nfc', label: 'Support NFC (lien d’inscription)', formats: ['Autocollant NFC', 'Présentoir NFC'], options: [], visual: { default: 'square' } },
+  { code: 'poster', label: 'Affiche', formats: ['A4', 'A5', 'A6'], options: ['Papier mat', 'Papier brillant', 'Plastification'], exclusiveOptions: [['Papier mat', 'Papier brillant']] as string[][], visual: { A4: 'a4', A5: 'a5', A6: 'a6' } },
+  { code: 'counter', label: 'Chevalet de comptoir', formats: ['100 × 140 mm', 'A5'], options: ['Recto', 'Recto verso'], exclusiveOptions: [['Recto', 'Recto verso']] as string[][], visual: { default: 'counter' } },
+  { code: 'sticker', label: 'Autocollant vitrine', formats: ['Rond 15 cm', 'Carré 20 cm'], options: ['Pose intérieure (lecture à travers la vitre)', 'Pose extérieure'], exclusiveOptions: [['Pose intérieure (lecture à travers la vitre)', 'Pose extérieure']] as string[][], visual: { default: 'square' } },
+  { code: 'pvc', label: 'Cartes PVC', formats: ['85 × 54 mm'], options: ['Recto', 'Recto verso'], exclusiveOptions: [['Recto', 'Recto verso']] as string[][], visual: { default: 'a6' } },
+  { code: 'plexi', label: 'Plaque en plexiglas', formats: ['A5', 'A4'], options: ['Support de comptoir', 'Fixation murale'], exclusiveOptions: [['Support de comptoir', 'Fixation murale']] as string[][], visual: { A4: 'a4', A5: 'a5' } },
+  { code: 'nfc', label: 'Support NFC (lien d’inscription)', formats: ['Autocollant NFC', 'Présentoir NFC'], options: [], exclusiveOptions: [] as string[][], visual: { default: 'square' } },
 ] as const;
 type Product = (typeof PRINT_CATALOG)[number];
 
@@ -121,6 +121,9 @@ export class PrintController {
     const p = (await this.catalog()).find((x) => x.code === b.product);
     if (!p) throw new AppError(400, 'PRODUIT_INDISPONIBLE', 'Ce produit n’est pas disponible actuellement.');
     if (b.format && !(p.formats as readonly string[]).includes(b.format)) throw new AppError(400, 'FORMAT_INDISPONIBLE', 'Format indisponible pour ce produit.');
+    if (p.exclusiveOptions.some((group) => b.options.filter((option) => group.includes(option)).length > 1)) {
+      throw new AppError(400, 'OPTIONS_INCOMPATIBLES', 'Choisissez une seule option par groupe.');
+    }
     if (b.options.some((o) => !(p.options as readonly string[]).includes(o))) throw new AppError(400, 'OPTION_INDISPONIBLE', 'Option indisponible pour ce produit.');
     const visualSvg = await this.visual(ctx.merchantId!, p, b.format);
     const reference = `AV-${new Date().toISOString().slice(2, 10).replace(/-/g, '')}-${String(randomInt(0, 1e6)).padStart(6, '0')}`;

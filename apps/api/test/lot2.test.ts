@@ -55,6 +55,25 @@ describe('Lot 2 — offres et essai de 3 jours', () => {
     expect(await prisma.$transaction((tx) => billing.startTrialIfPending(null, tn.id, tx))).toBeNull(); // jamais relancé
   });
 
+  it('publie les offres actives et refuse un tarif non valide avant inscription', async () => {
+    const eu = await prisma.plan.create({ data: { code: 'mensuel-eu', name: 'Mensuel', interval: 'MONTHLY', currency: 'EUR', priceCents: 2000, trialDays: 3 } });
+    const hidden = await prisma.plan.create({ data: { code: 'disabled', name: 'Archive', interval: 'MONTHLY', currency: 'EUR', priceCents: 2000, active: false } });
+    const catalog = await raw().get('/v1/public/plans').expect(200);
+    expect(catalog.body.map((p: { id: string }) => p.id)).toContain(eu.id);
+    expect(catalog.body.map((p: { id: string }) => p.id)).not.toContain(hidden.id);
+    const signup = (country: 'FR' | 'BE' | 'TN', planId: string, expectedPriceCents: number) =>
+      raw().post('/v1/public/signup').send({
+        account: { firstName: 'A', lastName: 'B', email: `v3-${country}@x.test`, password: TEST_PASSWORD },
+        merchant: { name: `V3 Commerce ${country}`, country }, planId, expectedPriceCents, acceptTerms: true,
+      });
+    await clearRateState();
+    expect((await signup('TN', eu.id, 2000).expect(409)).body.code).toBe('OFFRE_DEVISE');
+    expect((await signup('FR', eu.id, 1999).expect(409)).body.code).toBe('OFFRE_MODIFIEE');
+    await signup('FR', hidden.id, 2000).expect(404);
+    await signup('FR', eu.id, 2000).expect(201);
+    await signup('BE', eu.id, 2000).expect(201);
+  });
+
   it('inscription autonome TN : offre TND rattachée, essai en attente jusqu’à l’activation', async () => {
     await prisma.plan.create({ data: { code: 'mensuel-tn', name: 'Mensuel', interval: 'MONTHLY', priceCents: 20000, currency: 'TND', trialDays: 3 } });
     await clearRateState();
@@ -73,6 +92,7 @@ describe('Lot 2 — commandes d’impression Art Vision', () => {
     const admin = await (async () => { await prisma.user.upsert({ where: { normalizedEmail: 'root@cc.test' }, update: { isPlatformAdmin: true }, create: { email: 'root@cc.test', normalizedEmail: 'root@cc.test', isPlatformAdmin: true, emailVerifiedAt: new Date() } }); return login('root@cc.test', 'admin'); })();
     const body = { product: 'poster', format: 'A5', quantity: 50, options: ['Papier mat'], shippingCountry: 'FR', contact: { name: 'Gérant', phone: '+33600000000', email: 'g@x.test', address: '1 rue X', city: 'Paris' } };
     const k = key();
+    await api(w.managerA, 'post', '/v1/manager/print/orders', k).send({ ...body, options: ['Papier mat', 'Papier brillant'] }).expect(400).expect(({ body }) => { expect(body.code).toBe('OPTIONS_INCOMPATIBLES'); });
     const a = await api(w.managerA, 'post', '/v1/manager/print/orders', k).send(body).expect(201);
     const b = await api(w.managerA, 'post', '/v1/manager/print/orders', k).send(body).expect(201);
     expect(b.body.id).toBe(a.body.id); expect(b.body.replayed).toBe(true);

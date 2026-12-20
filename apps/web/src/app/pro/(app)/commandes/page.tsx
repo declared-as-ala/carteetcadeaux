@@ -7,7 +7,7 @@ import { ApiError, api, fmtDate, newKey } from '@/lib/api';
 import { PrintBadge, PrintOrder } from '@/components/PrintBits';
 import { Dialog, EmptyState, Loading, Notice, PageHeader, Skeleton, Spinner, cx } from '@/components/ui';
 
-interface Catalog { products: { code: string; label: string; formats: string[]; options: string[] }[]; currency: string; defaults: Record<string, string | null>; signupUrl: string }
+interface Catalog { products: { code: string; label: string; formats: string[]; options: string[]; exclusiveOptions: string[][] }[]; currency: string; defaults: Record<string, string | null>; signupUrl: string }
 
 /** Mes commandes Art Vision : demande de devis (jamais une commande ferme), suivi, devis, BAT. */
 function Inner() {
@@ -61,7 +61,17 @@ function Inner() {
                 <div className="sm:col-span-2"><label className="label" htmlFor="pp">Produit</label><select id="pp" className="field" value={f.product} onChange={(e) => { const p = cat.products.find((x) => x.code === e.target.value); setF({ ...f, product: e.target.value, format: p?.formats[0] ?? '', options: [] }); }}>{cat.products.map((p) => <option key={p.code} value={p.code}>{p.label}</option>)}</select></div>
                 <div><label className="label" htmlFor="pf">Format</label><select id="pf" className="field" value={f.format} onChange={set('format')}>{prod?.formats.map((x) => <option key={x}>{x}</option>)}</select></div>
                 <div><label className="label" htmlFor="pq">Quantité</label><input id="pq" type="number" min={1} className="field" value={f.quantity} onChange={set('quantity')} /></div>
-                {prod && prod.options.length > 0 && <fieldset className="sm:col-span-2"><legend className="label">Options</legend><div className="flex flex-wrap gap-2">{prod.options.map((o) => <label key={o} className="flex min-h-[44px] items-center gap-2 rounded-xl bg-paper px-3 text-sm"><input type="checkbox" className="h-5 w-5 accent-[var(--brand)]" checked={f.options.includes(o)} onChange={(e) => setF({ ...f, options: e.target.checked ? [...f.options, o] : f.options.filter((x) => x !== o) })} />{o}</label>)}</div></fieldset>}
+                {prod && prod.options.length > 0 && <fieldset className="sm:col-span-2"><legend className="label">Options</legend>
+                  {prod.exclusiveOptions.map((group) => (
+                    <select key={group[0]} aria-label={group.join(' / ')} className="field mb-2" value={f.options.find((o) => group.includes(o)) ?? ''}
+                      onChange={(e) => {
+                        const options = f.options.filter((o) => !group.includes(o));
+                        setF({ ...f, options: e.target.value ? [...options, e.target.value] : options });
+                      }}>
+                      <option value="">Sans option</option>
+                      {group.map((option) => <option key={option}>{option}</option>)}
+                    </select>
+                  ))}<div className="flex flex-wrap gap-2">{prod.options.filter((o) => !prod.exclusiveOptions.some((g) => g.includes(o))).map((o) => <label key={o} className="flex min-h-[44px] items-center gap-2 rounded-xl bg-paper px-3 text-sm"><input type="checkbox" className="h-5 w-5 accent-[var(--brand)]" checked={f.options.includes(o)} onChange={(e) => setF({ ...f, options: e.target.checked ? [...f.options, o] : f.options.filter((x) => x !== o) })} />{o}</label>)}</div></fieldset>}
                 <div className="sm:col-span-2"><p className="label">Aperçu du visuel (votre design publié et votre QR d’inscription)</p>
                   <div className="grid h-72 place-items-center rounded-2xl bg-paper p-3">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={`/api/v1/manager/print/preview?product=${f.product}&format=${encodeURIComponent(f.format)}`} alt="Aperçu du support" className="max-h-full max-w-full rounded-md shadow-card" /></div>
                   <p className="hint">Support entier, sans recadrage. Le QR renvoie vers {cat.signupUrl}. Pour corriger le visuel, modifiez « Ma carte » ou votre logo, ou ajoutez une consigne.</p></div>

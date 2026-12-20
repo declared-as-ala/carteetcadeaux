@@ -51,7 +51,7 @@ export default async function Home() {
             </div>
             <div className="rise rise-2 relative mx-auto w-full max-w-sm">
               <div aria-hidden className="absolute -inset-4 -z-10 rounded-[36px] bg-white/70 shadow-card sm:-inset-6" />
-              <DesignedCard lang={lang} design={sample} name="Café du Port" stampCount={7} threshold={10} rewardLabel="Un café offert" cardRef="4F2A" />
+              <DesignedCard lang={lang} design={{ ...sample, title: ({ fr: sample.title, en: "Loyalty card", ar: "بطاقة الولاء" })[lang] }} name="Café du Port" stampCount={7} threshold={10} rewardLabel={({ fr: "Un café offert", en: "A free coffee", ar: "قهوة مجانية" })[lang]} cardRef="4F2A" />
               <div className="mt-4 flex items-center gap-3 rounded-2xl bg-white p-4 shadow-card">
                 <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><ScanLine aria-hidden className="h-5 w-5" /></span>
                 <p className="text-sm text-ink"><strong>+1</strong> · {h.how[1][0]}</p>

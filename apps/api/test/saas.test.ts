@@ -273,6 +273,7 @@ describe('Phase 7 — inscription autonome et données personnelles', () => {
 
   it('inscription d’un commerce : session pro, essai, activation après vérification de l’e-mail', async () => {
     await clearRateState();
+    await prisma.plan.create({ data: { code: 'monthly-eu', name: 'Mensuel', interval: 'MONTHLY', currency: 'EUR', priceCents: 2000, trialDays: 3 } });
     const r = await raw().post('/v1/public/signup').send({ account: { firstName: 'Lina', lastName: 'K', email: 'lina@boutique.test', password: TEST_PASSWORD }, merchant: { name: 'Boulangerie Lina', country: 'BE', category: 'boulangerie' }, acceptTerms: true }).expect(201);
     expect(r.body.slug).toBe('boulangerie-lina');
     const c = { cookie: (r.headers['set-cookie'] as unknown as string[])[0].split(';')[0], csrf: r.body.csrfToken, kind: 'PRO' };
