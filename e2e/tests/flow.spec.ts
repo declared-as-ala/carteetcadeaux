@@ -15,7 +15,7 @@ test.describe.serial('Parcours complet Café Jasmin', () => {
   test('T01 inscription : carte à zéro tampon, QR et code de secours affichés', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 780 });
     await page.goto('/c/cafe-jasmin');
-    await expect(page.getByRole('heading', { name: 'Café Jasmin' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Café Jasmin', level: 1 })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Créer ma carte' })).toBeVisible();
     expect(await noHScroll(page)).toBe(true);
     await page.screenshot({ path: join(SHOTS, 'commerce-360.png'), fullPage: true });
