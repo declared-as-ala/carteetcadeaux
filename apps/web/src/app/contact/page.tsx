@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Mail, MapPin, Phone } from 'lucide-react';
+import { WhatsApp } from '@/components/WhatsApp';
 import { SiteShell } from '@/components/SiteChrome';
 import { getDict } from '@/lib/i18n-server';
 import { PublicSite, publicGet } from '@/lib/server-api';
@@ -28,6 +29,6 @@ export default async function Contact() {
         </div>
         <ContactForm />
       </div>
-    </SiteShell>
+    <div className="mt-4 text-center"><WhatsApp /></div></SiteShell>
   );
 }

@@ -21,7 +21,7 @@ export default function Parametres() {
   async function save(e: React.FormEvent) {
     e.preventDefault(); setBusy('save'); setMsg(null);
     const body: S = {};
-    for (const k of ['legal.cgu', 'legal.privacy', 'legal.mentions', 'legal.controller', 'legal.hosting', 'legal.retention', 'contact.email', 'contact.phone', 'contact.address', 'print.notifyEmail', 'print.products']) if (v(k) !== '') body[k] = String(v(k));
+    for (const k of ['legal.cgu', 'legal.privacy', 'legal.mentions', 'legal.controller', 'legal.hosting', 'legal.retention', 'contact.email', 'contact.phone', 'contact.whatsapp', 'contact.address', 'print.notifyEmail', 'print.products']) if (v(k) !== '') body[k] = String(v(k));
     for (const k of ['trial.days', 'billing.graceDays', 'marketing.maxPerWeek']) if (v(k) !== '') body[k] = Number(v(k));
     try { await api('/v1/admin/settings', { method: 'PUT', body }); setMsg({ ok: true, t: 'Paramètres enregistrés.' }); } catch (x) { setMsg({ ok: false, t: x instanceof ApiError ? x.message : 'Erreur' }); } finally { setBusy(null); }
   }
@@ -59,6 +59,7 @@ export default function Parametres() {
         <form onSubmit={save} className="space-y-5">
           <section className="panel grid gap-3 sm:grid-cols-3" aria-labelledby="ct"><h2 id="ct" className="text-lg font-bold sm:col-span-3">Coordonnées publiques</h2>
             <div><label className="label" htmlFor="s1">E-mail de contact</label><input id="s1" type="email" className="field" value={v('contact.email')} onChange={(e) => set('contact.email', e.target.value)} /><p className="hint">Reçoit aussi les alertes de support et de contact.</p></div>
+            <div><label className="label" htmlFor="whatsapp">WhatsApp</label><input id="whatsapp" type="tel" className="field" value={v("contact.whatsapp")} onChange={(e) => set("contact.whatsapp", e.target.value)} /></div>
             <div><label className="label" htmlFor="s2">Téléphone</label><input id="s2" className="field" value={v('contact.phone')} onChange={(e) => set('contact.phone', e.target.value)} /></div>
             <div><label className="label" htmlFor="s3">Adresse</label><input id="s3" className="field" value={v('contact.address')} onChange={(e) => set('contact.address', e.target.value)} /></div>
           </section>
@@ -71,12 +72,12 @@ export default function Parametres() {
             <div><label className="label" htmlFor="pn">Destinataire des demandes de devis</label><input id="pn" type="email" className="field" value={v('print.notifyEmail')} onChange={(e) => set('print.notifyEmail', e.target.value)} /><p className="hint">Sans adresse, les demandes restent dans « Impressions » avec l’envoi signalé en attente.</p></div>
             <div><label className="label" htmlFor="pp">Produits proposés (codes séparés par des virgules)</label><input id="pp" className="field" value={v('print.products')} onChange={(e) => set('print.products', e.target.value)} placeholder="poster,counter,sticker,pvc,plexi,nfc" /><p className="hint">Vide = tous les produits du catalogue.</p></div>
           </section>
-          {(() => { const miss = ([['legal.cgu', 'Conditions générales'], ['legal.privacy', 'Politique de confidentialité'], ['legal.mentions', 'Mentions légales'], ['legal.controller', 'Responsable du traitement'], ['legal.hosting', 'Hébergeur et pays d’hébergement'], ['legal.retention', 'Durées de conservation'], ['contact.email', 'E-mail de contact']] as const).filter(([k]) => !String(v(k)).trim()); return miss.length ? <Notice tone="warn" live={false}><strong>Champs à compléter :</strong> {miss.map(([, l]) => l).join(', ')}. Aucune information juridique, fiscale ou d’hébergement n’est inventée par la plateforme.</Notice> : null; })()}
+          {(() => { const miss = ([['legal.cgu', 'Conditions générales'], ['legal.privacy', 'Politique de confidentialité'], ['legal.mentions', 'Mentions légales'], ['legal.controller', 'Responsable du traitement'], ['legal.hosting', 'Hébergeur et pays d’hébergement'], ['legal.retention', 'Durées de conservation'], ['contact.email', 'E-mail de contact']] as const).filter(([k]) => !String(v(k)).trim()); return miss.length ? <Notice tone="warn" live={false}><strong>Champs à compléter :</strong> {miss.map(([k, l]) => <a key={k} className="me-3 underline" href={`#${k}`}>{l}</a>)}. Aucune information juridique, fiscale ou d’hébergement n’est inventée par la plateforme.</Notice> : null; })()}
           <section className="panel grid gap-3" aria-labelledby="lg"><h2 id="lg" className="text-lg font-bold">Documents juridiques</h2>
             <div className="grid gap-3 sm:grid-cols-3">
-              <div><label className="label" htmlFor="lc">Responsable du traitement (nom, adresse, contact)</label><textarea id="lc" className="field !min-h-[80px] py-2" value={v('legal.controller')} onChange={(e) => set('legal.controller', e.target.value)} /></div>
-              <div><label className="label" htmlFor="lh">Hébergeur et pays d’hébergement</label><textarea id="lh" className="field !min-h-[80px] py-2" value={v('legal.hosting')} onChange={(e) => set('legal.hosting', e.target.value)} /></div>
-              <div><label className="label" htmlFor="lr">Durées de conservation</label><textarea id="lr" className="field !min-h-[80px] py-2" value={v('legal.retention')} onChange={(e) => set('legal.retention', e.target.value)} /></div>
+              <div><label className="label" htmlFor="legal.controller">Responsable du traitement (nom, adresse, contact)</label><textarea id="legal.controller" className="field !min-h-[80px] py-2" value={v('legal.controller')} onChange={(e) => set('legal.controller', e.target.value)} /></div>
+              <div><label className="label" htmlFor="legal.hosting">Hébergeur et pays d’hébergement</label><textarea id="legal.hosting" className="field !min-h-[80px] py-2" value={v('legal.hosting')} onChange={(e) => set('legal.hosting', e.target.value)} /></div>
+              <div><label className="label" htmlFor="legal.retention">Durées de conservation</label><textarea id="legal.retention" className="field !min-h-[80px] py-2" value={v('legal.retention')} onChange={(e) => set('legal.retention', e.target.value)} /></div>
             </div>
             <Notice tone="warn" live={false}>Ces documents doivent être rédigés ou validés par un professionnel du droit pour chaque pays ciblé (France, Belgique, Tunisie). Ils sont publiés tels quels avec une mention « en cours de validation ».</Notice>
             {([['legal.cgu', 'Conditions générales'], ['legal.privacy', 'Politique de confidentialité'], ['legal.mentions', 'Mentions légales']] as const).map(([k, l]) => (

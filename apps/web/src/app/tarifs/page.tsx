@@ -1,13 +1,14 @@
 import { Check, Info } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { WhatsApp } from '@/components/WhatsApp';
 import { SiteShell } from '@/components/SiteChrome';
 import { getDict } from '@/lib/i18n-server';
 import { PublicPlan, publicGet } from '@/lib/server-api';
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { t } = await getDict();
-  return { title: t.pricing.title, description: '3 jours gratuits, puis 20 DT/mois en Tunisie ou 20 €/mois en Europe.', alternates: { canonical: '/tarifs' } };
+  const { t, lang } = await getDict();
+  return { title: t.pricing.title, description: t.pricing.title, alternates: { canonical: '/tarifs' } };
 }
 
 const ZONES = { tn: { label: 'Tunisie', currency: 'TND', unit: 'DT', country: 'TN' }, eu: { label: 'Europe (France, Belgique)', currency: 'EUR', unit: '€', country: 'FR' } } as const;
@@ -18,11 +19,11 @@ const fmt = (cents: number, cur: string) => { const v = cents / (cur === 'TND' ?
  * Uniquement les offres saisies dans l'administration.
  */
 export default async function Pricing({ searchParams }: { searchParams: Promise<{ zone?: string }> }) {
-  const { t } = await getDict();
+  const { t, lang } = await getDict();
   const p = t.pricing;
   const zone = (await searchParams).zone === 'eu' ? 'eu' : (await searchParams).zone === 'tn' ? 'tn' : null;
-  const plans = (await publicGet<PublicPlan[]>('/v1/public/plans', 60)) ?? [];
-  const zones = (['tn', 'eu'] as const).map((z) => ({ z, ...ZONES[z], plans: plans.filter((x) => x.currency === ZONES[z].currency && x.interval === 'MONTHLY') }));
+  const plans = (await publicGet<PublicPlan[]>('/v1/public/plans', 0));
+  const zones = (['tn', 'eu'] as const).map((z) => ({ z, ...ZONES[z], plans: (plans ?? []).filter((x) => x.currency === ZONES[z].currency && x.interval === 'MONTHLY') }));
   const shown = zone ? zones.filter((x) => x.z === zone) : zones;
   return (
     <SiteShell>
@@ -52,7 +53,7 @@ export default async function Pricing({ searchParams }: { searchParams: Promise<
                   <Link href={`/inscription?plan=${pl.id}&country=${z.country}`} className="cta-pill cta-pill-lg mt-6 justify-center">Essayer gratuitement pendant {pl.trialDays} jours</Link>
                 </>
               ) : (
-                <div className="mt-4 flex-1"><Notice2 text={p.none} /><Link href="/contact" className="btn btn-primary mt-4">{p.quote}</Link></div>
+                <div className="mt-4 flex-1"><Notice2 text={plans === null ? t.common.error : p.none} />{plans === null && <a className="btn mt-4" href={zone ? `/tarifs?zone=${zone}` : "/tarifs"}>{({ fr: "Réessayer", en: "Retry", ar: "إعادة المحاولة" })[lang]}</a>}<Link href="/contact" className="btn btn-primary mt-4">{p.quote}</Link></div>
               )}
             </section>
           );
@@ -67,7 +68,7 @@ export default async function Pricing({ searchParams }: { searchParams: Promise<
           <li className="flex gap-2"><Check aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-accent" />Les supports imprimés commandés auprès d’Art Vision font l’objet d’un devis séparé.</li>
         </ul>
       </section>
-    </SiteShell>
+    <div className="mt-4 text-center"><WhatsApp /></div></SiteShell>
   );
 }
 function Notice2({ text }: { text: string }) { return <p className="flex gap-2 text-sm text-muted"><Info aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-accent" />{text}</p>; }

@@ -13,8 +13,8 @@ import type { PublicPlan } from '@/lib/server-api';
 const money = (c: number, cur: string) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: cur, minimumFractionDigits: cur === 'TND' ? 3 : 2 }).format(c / (cur === 'TND' ? 1000 : 100));
 const KEY = 'cc-signup-draft';
 
-function Wizard({ plans }: { plans: PublicPlan[] }) {
-  const { t } = useI18n();
+function Wizard({ plans }: { plans: PublicPlan[] | null }) {
+  const { t, lang } = useI18n();
   const s = t.signup;
   const router = useRouter();
   const q = useSearchParams();
@@ -24,7 +24,8 @@ function Wizard({ plans }: { plans: PublicPlan[] }) {
   const [m, setM] = useState({ name: '', slug: '', category: 'cafes', country: ['TN', 'FR', 'BE'].includes(q.get('country') ?? '') ? q.get('country')! : 'FR', city: '', phone: '' });
   // Zone de facturation : TN -> TND, FR/BE -> EUR. Jamais deduite de la langue ; aucune conversion.
   const cur = m.country === 'TN' ? 'TND' : 'EUR';
-  const zonePlans = plans.filter((p) => p.currency === cur);
+  const zonePlans = (plans ?? []).filter((p) => p.currency === cur);
+  const selected = zonePlans.find((p) => p.id === planId);
   const setZone = (tn: boolean) => { setM((x) => ({ ...x, country: tn ? 'TN' : x.country === 'TN' ? 'FR' : x.country })); setPlanId(null); };
   const [terms, setTerms] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -33,7 +34,7 @@ function Wizard({ plans }: { plans: PublicPlan[] }) {
 
   // Reprise d'une inscription interrompue (jamais le mot de passe).
   useEffect(() => {
-    try { const d = JSON.parse(sessionStorage.getItem(KEY) ?? 'null'); if (d) { setAcc((a) => ({ ...a, ...d.acc, password: '' })); setM((x) => ({ ...x, ...d.m })); if (d.planId) setPlanId(d.planId); } } catch { /* rien */ }
+    try { const d = JSON.parse(sessionStorage.getItem(KEY) ?? 'null'); if (d) { setAcc((a) => ({ ...a, ...d.acc, password: '' })); setM((x) => ({ ...x, ...d.m, country: q.get("country") ? x.country : d.m?.country ?? x.country })); if (!q.has("plan") && d.planId) setPlanId(d.planId); } } catch { /* rien */ }
   }, []);
   useEffect(() => { try { sessionStorage.setItem(KEY, JSON.stringify({ acc: { ...acc, password: undefined }, m, planId })); } catch { /* rien */ } }, [acc, m, planId]);
   // Adresse de page proposee automatiquement a partir du nom, modifiable.
@@ -45,11 +46,12 @@ function Wizard({ plans }: { plans: PublicPlan[] }) {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setErr(null);
+    if (!selected || busy) return;
     if (!terms) { setErr(s.terms); return; }
     setBusy(true);
     try {
       const r = await api<{ csrfToken: string }>('/v1/public/signup', { method: 'POST', body: {
-        planId: planId || undefined, acceptTerms: true,
+        planId: selected.id, expectedPriceCents: selected.priceCents, expectedTrialDays: selected.trialDays, acceptTerms: true,
         account: { ...acc, phone: acc.phone || undefined },
         merchant: { name: m.name, slug: m.slug || undefined, category: m.category, country: m.country, city: m.city || undefined, phone: m.phone || undefined },
       } });
@@ -91,9 +93,8 @@ function Wizard({ plans }: { plans: PublicPlan[] }) {
                   {p.trialDays > 0 && <span className="block text-sm text-accent-text">{p.trialDays} {t.pricing.trial}</span>}</span>
               </label>
             ))}
-            <label className={cx('flex cursor-pointer items-center gap-3 rounded-2xl border p-4', !planId ? 'border-brand bg-brand-soft' : 'border-line bg-white')}>
-              <input type="radio" name="plan" className="h-5 w-5 accent-[var(--brand)]" checked={!planId} onChange={() => setPlanId(null)} /><span className="font-bold text-ink">{s.noPlan}</span>
-            </label>
+            {!zonePlans.length && <Notice tone="danger">{plans === null ? t.common.error : t.pricing.none}</Notice>}
+            {plans === null && <button type="button" className="btn" onClick={() => router.refresh()}>{({ fr: "Réessayer", en: "Retry", ar: "إعادة المحاولة" })[lang]}</button>}
             <p className="hint">{s.trialInfo}</p>
           </fieldset>
         )}
@@ -113,9 +114,10 @@ function Wizard({ plans }: { plans: PublicPlan[] }) {
               <div className="flex items-center rounded-xl border border-[color:var(--field-line)] bg-white ps-3 focus-within:ring-2 focus-within:ring-accent"><span className="ltr-keep shrink-0 text-sm text-muted">carteetcadeaux.com/c/</span>
                 <input id="sl" className="min-h-[48px] w-full bg-transparent px-1 outline-none ltr-keep" value={m.slug} pattern="[a-z0-9]([a-z0-9\-]*[a-z0-9])?" onChange={(e) => { slugTouched.current = true; setM({ ...m, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') }); }} spellCheck={false} autoComplete="off" /></div></div>
             <div><label className="label" htmlFor="ca">{s.category}</label><select id="ca" className="field" value={m.category} onChange={(e) => setM({ ...m, category: e.target.value })}>{SECTORS.map((x) => <option key={x} value={x}>{t.sector[x].name}</option>)}</select></div>
-            <div><label className="label" htmlFor="co">{s.country}</label><select id="co" className="field" value={m.country} onChange={(e) => { setM({ ...m, country: e.target.value }); if ((e.target.value === 'TN') !== (m.country === 'TN')) setPlanId(null); }}><option value="FR">France</option><option value="BE">Belgique</option><option value="TN">Tunisie</option></select><p className="hint">Détermine la devise de l’abonnement ({cur === 'TND' ? 'DT' : '€'}).</p></div>
+            <div><label className="label" htmlFor="co">{s.country}</label><select id="co" className="field" value={m.country} onChange={(e) => { setM({ ...m, country: e.target.value }); if ((e.target.value === 'TN') !== (m.country === 'TN')) { setPlanId(null); setStep(0); } }}><option value="FR">France</option><option value="BE">Belgique</option><option value="TN">Tunisie</option></select><p className="hint">Détermine la devise de l’abonnement ({cur === 'TND' ? 'DT' : '€'}).</p></div>
             <div><label className="label" htmlFor="ci">{s.city}</label><input id="ci" className="field" maxLength={80} value={m.city} onChange={(e) => setM({ ...m, city: e.target.value })} autoComplete="address-level2" /></div>
             <div><label className="label" htmlFor="mp">{s.phone}</label><input id="mp" type="tel" className="field" maxLength={30} value={m.phone} onChange={(e) => setM({ ...m, phone: e.target.value })} /></div>
+            {selected && <p className="sm:col-span-2 font-bold">{selected.name} ? {money(selected.priceCents, selected.currency)} {selected.interval === "MONTHLY" ? t.pricing.perMonth : t.pricing.perYear}</p>}
             <label className="flex items-start gap-3 sm:col-span-2"><input type="checkbox" className="mt-1 h-5 w-5 accent-[var(--brand)]" checked={terms} onChange={(e) => setTerms(e.target.checked)} required />
               <span className="text-sm text-ink">{s.terms} <Link href="/legal/cgu" target="_blank" className="font-semibold text-brand underline">{t.footer.cgu}</Link> · <Link href="/confidentialite" target="_blank" className="font-semibold text-brand underline">{t.footer.privacy}</Link></span></label>
           </div>
@@ -123,11 +125,11 @@ function Wizard({ plans }: { plans: PublicPlan[] }) {
         {err && <Notice tone="danger" className="mt-4">{err}</Notice>}
         <div className="mt-6 flex flex-wrap justify-between gap-3">
           {step > 0 ? <button type="button" className="btn btn-ghost" onClick={() => setStep(step - 1)}>{s.back}</button> : <span />}
-          <button className="btn btn-primary btn-lg" disabled={busy || (step === 1 && !accOk) || (step === 2 && m.name.trim().length < 2)}>{busy ? <Spinner /> : null}{step === 2 ? s.submit : s.next}</button>
+          <button className="btn btn-primary btn-lg" disabled={busy || !selected || (step === 1 && !accOk) || (step === 2 && m.name.trim().length < 2)}>{busy ? <Spinner /> : null}{step === 2 ? s.submit : s.next}</button>
         </div>
       </form>
       <p className="mt-4 text-center text-sm text-muted">{s.already} <Link href="/pro/connexion" className="font-bold text-brand underline">{t.nav.pro}</Link></p>
     </div>
   );
 }
-export function SignupWizard({ plans }: { plans: PublicPlan[] }) { return <Suspense><Wizard plans={plans} /></Suspense>; }
+export function SignupWizard({ plans }: { plans: PublicPlan[] | null }) { return <Suspense><Wizard plans={plans} /></Suspense>; }

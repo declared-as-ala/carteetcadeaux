@@ -58,7 +58,9 @@ function Inner() {
                 <td data-label="Commerce"><Link className="font-semibold text-ink hover:text-brand" href={`/admin/commerces/${s.merchant.id}`}>{s.merchant.name}</Link><span className="block text-xs text-muted">{s.merchant.country}</span></td>
                 <td data-label="Offre">{s.plan?.name ?? 'Personnalisé'}<span className="block text-xs text-muted">{s.interval === 'YEARLY' ? 'Annuel' : 'Mensuel'}</span></td>
                 <td data-label="Statut"><Badge tone={SUB_STATUS[s.status]?.tone}>{SUB_STATUS[s.status]?.label}</Badge></td>
-                <td data-label="Montant" className="ltr-keep">{money(Math.max(0, s.priceCents - s.discountCents), s.currency)}</td>
+                <td data-label="Montant" className="ltr-keep">{money(Math.max(0, s.priceCents - s.discountCents), s.currency)}
+                  {s.currency !== (s.merchant.country === 'TN' ? 'TND' : 'EUR') && <span className="block text-xs font-bold text-accent-text">Devise historique à vérifier ({s.currency} · {s.merchant.country})</span>}
+                </td>
                 <td data-label="Échéance">{day(s.renewAt ?? s.endAt)}</td></tr>)}</tbody></table></div>
           )}
         </>

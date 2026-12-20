@@ -11,7 +11,7 @@ import { PrismaService } from '../prisma.service';
 import { Access, CurrentCtx, Ctx, SPACE_COOKIE } from '../auth/auth.guard';
 import { AuthService } from '../auth/auth.service';
 import { hashPassword } from '../auth/password';
-import { BillingService, currencyForCountry, defaultTrialDays } from '../billing/billing.service';
+import { BillingService, currencyForCountry } from '../billing/billing.service';
 import { MarketingService } from '../marketing/marketing.service';
 import { slugSchema, sniffImage } from './admin.controller';
 
@@ -42,11 +42,11 @@ export class PublicController {
   /** Documents juridiques et coordonnees, parametres par le Super Admin (a faire valider par un professionnel). */
   @Get('public/site')
   async site() {
-    const rows = await this.prisma.platformSetting.findMany({ where: { key: { in: ['legal.cgu', 'legal.privacy', 'legal.mentions', 'contact.email', 'contact.phone', 'contact.address', 'trial.days'] } } });
+    const rows = await this.prisma.platformSetting.findMany({ where: { key: { in: ['legal.cgu', 'legal.privacy', 'legal.mentions', 'contact.email', 'contact.phone', 'contact.whatsapp', 'contact.address', 'trial.days'] } } });
     const s = Object.fromEntries(rows.map((r) => [r.key, r.value]));
     return {
       legal: { cgu: s['legal.cgu'] ?? null, privacy: s['legal.privacy'] ?? null, mentions: s['legal.mentions'] ?? null, requiresProfessionalReview: true },
-      contact: { email: s['contact.email'] ?? null, phone: s['contact.phone'] ?? null, address: s['contact.address'] ?? null },
+      contact: { email: s['contact.email'] ?? null, phone: s['contact.phone'] ?? null, whatsapp: typeof s['contact.whatsapp'] === 'string' ? s['contact.whatsapp'] : null, address: s['contact.address'] ?? null },
       trialDays: typeof s['trial.days'] === 'number' ? s['trial.days'] : null,
     };
   }
@@ -137,6 +137,8 @@ export class PublicController {
   async signup(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const b = parse(z.object({
       planId: z.string().uuid().optional(),
+      expectedPriceCents: z.number().int().nonnegative().optional(),
+      expectedTrialDays: z.number().int().nonnegative().optional(),
       account: z.object({ firstName: z.string().trim().min(1).max(60), lastName: z.string().trim().min(1).max(60), email: z.string().email().max(254), phone: z.string().trim().regex(/^[+0-9 ().-]{6,24}$/).optional(), password: z.string().max(128) }),
       merchant: z.object({ name: z.string().trim().min(2).max(80), slug: slugSchema.optional(), category: z.string().trim().max(40).optional(), country: z.enum(['FR', 'BE', 'TN']), city: z.string().trim().max(80).optional(), phone: z.string().trim().max(30).optional() }),
       acceptTerms: z.literal(true),
@@ -152,8 +154,13 @@ export class PublicController {
     const plan = b.planId ? await this.prisma.plan.findFirst({ where: { id: b.planId, active: true, isPublic: true } })
       : await this.prisma.plan.findFirst({ where: { active: true, isPublic: true, currency: cur, interval: 'MONTHLY' }, orderBy: { sortOrder: 'asc' } });
     if (b.planId && !plan) throw new AppError(404, 'OFFRE_INCONNUE', 'Offre introuvable.');
-    if (plan && plan.currency !== cur) throw new AppError(409, 'OFFRE_DEVISE', `Cette offre est en ${plan.currency} : choisissez l’offre de votre pays de facturation.`);
-    const trialDays = plan?.trialDays ?? (await defaultTrialDays(this.prisma));
+    if (!plan) throw new AppError(409, "OFFRE_INDISPONIBLE", "Aucune offre publique disponible pour votre pays de facturation.");
+    if (plan.currency !== cur) throw new AppError(409, 'OFFRE_DEVISE', `Cette offre est en ${plan.currency} : choisissez l’offre de votre pays de facturation.`);
+    if ((b.expectedPriceCents !== undefined && b.expectedPriceCents !== plan?.priceCents) ||
+        (b.expectedTrialDays !== undefined && b.expectedTrialDays !== plan?.trialDays)) {
+      throw new AppError(409, "OFFRE_MODIFIEE", "L’offre a changé. Rechargez la page pour confirmer le nouveau tarif.");
+    }
+    const trialDays = plan.trialDays;
     const tz = b.merchant.country === 'TN' ? 'Africa/Tunis' : b.merchant.country === 'BE' ? 'Europe/Brussels' : 'Europe/Paris';
     const passwordHash = await hashPassword(b.account.password);
     const { user, merchant } = await this.prisma.$transaction(async (tx) => {
@@ -165,8 +172,8 @@ export class PublicController {
         program: { create: { threshold: 10, rewardLabel: 'Un cadeau offert', eligibilityText: 'Un passage avec achat' } },
         memberships: { create: { userId: user.id, role: 'MANAGER' } },
       } });
-      await this.billing.create(user.id, merchant.id, { planId: plan?.id ?? null, status: 'TRIAL', trialDays }, tx);
-      await this.audit.log({ actorUserId: user.id, merchantId: merchant.id, action: 'merchant.self_signup', targetType: 'merchant', targetId: merchant.id, metadata: { planId: plan?.id ?? null, trialDays } }, tx);
+      await this.billing.create(user.id, merchant.id, { planId: plan.id, status: 'TRIAL', trialDays }, tx);
+      await this.audit.log({ actorUserId: user.id, merchantId: merchant.id, action: 'merchant.self_signup', targetType: 'merchant', targetId: merchant.id, metadata: { planId: plan.id, trialDays } }, tx);
       return { user, merchant };
     });
     const s = await this.auth.openSession(user.id, 'PRO', merchant.id, req.headers['user-agent']);

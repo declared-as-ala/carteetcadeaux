@@ -10,7 +10,8 @@ RUN pnpm --filter @av/web build
 
 FROM node:24-alpine
 WORKDIR /repo
-ENV NODE_ENV=production
+ARG API_URL=http://api:4000
+ENV NODE_ENV=production API_URL=$API_URL
 COPY --from=build /repo /repo
 WORKDIR /repo/apps/web
 USER node
