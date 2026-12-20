@@ -12,13 +12,13 @@ const uniq = () => `${Date.now().toString(36)}${Math.random().toString(36).slice
 async function sql(q: string, args: unknown[] = []) { const c = new Client({ connectionString: DB }); await c.connect(); try { return (await c.query(q, args)).rows; } finally { await c.end(); } }
 
 test.describe('Site public et langues', () => {
-  test('accueil FR puis AR (RTL), sans défilement horizontal sur mobile', async ({ page }) => {
+  test('accueil FR puis AR (RTL), sans défilement horizontal sur mobile', async ({ page, baseURL }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Fidélisez');
     expect(await noHScroll(page)).toBe(true);
     await shot(page, 'home-mobile-fr');
-    await page.context().addCookies([{ name: 'cc_lang', value: 'ar', url: 'http://localhost:3000' }]);
+    await page.context().addCookies([{ name: 'cc_lang', value: 'ar', url: baseURL! }]);
     await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
     await expect(page.getByRole('heading', { level: 1 })).toContainText('حافظ');
@@ -126,8 +126,8 @@ test.describe('Commerçant et client', () => {
     // Le client voit le nouveau design ; ses tampons sont intacts.
     const cctx = await browser.newContext();
     const cp = await cctx.newPage();
-    await cp.goto('http://localhost:3000/connexion'); await uiLogin(cp, cemail, CLIENT_PASSWORD); await cp.waitForURL(/\/mes-cartes/);
-    await cp.goto(`http://localhost:3000/mes-cartes/${card.cardId}`);
+    await cp.goto('/connexion'); await uiLogin(cp, cemail, CLIENT_PASSWORD); await cp.waitForURL(/\/mes-cartes/);
+    await cp.goto(`/mes-cartes/${card.cardId}`);
     await expect(cp.getByText(title.toUpperCase(), { exact: false }).or(cp.getByText(title))).toBeVisible();
     await expect(cp.getByLabel(/2 tampons sur 10/)).toBeVisible();
     await cp.setViewportSize({ width: 390, height: 844 }); await cp.screenshot({ path: join(V2, 'client-card-mobile.png'), fullPage: true });
@@ -144,7 +144,7 @@ test.describe('Commerçant et client', () => {
     await page.getByLabel(/J’accepte de recevoir les offres/).check();
     await page.getByRole('button', { name: 'Ajouter cette carte' }).click();
     await expect(page).toHaveURL(/\/mes-cartes\//);
-    await page.goto('/c/boulangerie-ble-dore'); await page.getByRole('button', { name: 'Ajouter cette carte' }).click();
+    await page.goto('/c/boulangerie-ble-dore'); await page.getByRole('link', { name: 'Ouvrir ma carte et mon QR' }).click();
     await expect(page).toHaveURL(/\/mes-cartes\//);
     const n = await sql('SELECT count(*)::int AS n FROM loyalty_cards c JOIN users u ON u.id = c.user_id WHERE u.normalized_email = $1', [email]);
     expect(n[0].n).toBe(2);
