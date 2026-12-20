@@ -43,8 +43,10 @@ rm -rf src.prev && mv src src.prev && mv src.new src
 
 echo "== 3. Build"
 # Construction sequentielle (memoire partagee avec les autres sites du serveur).
-docker compose build cc-migrate 2>&1 | tail -2
-docker compose build cc-web 2>&1 | tail -2
+# Jusqu a 3 essais (polices Google telechargees au build : aleas reseau). Journal complet conserve.
+build() { for i in 1 2 3; do docker compose build "$1" > "$BK/build-$1-$i.log" 2>&1 && { tail -1 "$BK/build-$1-$i.log"; return 0; }; echo "build $1 essai $i echoue"; grep -E "rror|Failed" "$BK/build-$1-$i.log" | tail -3; sleep 15; done; return 1; }
+build cc-migrate
+build cc-web
 
 echo "== 4. Migration + redemarrage (cc-api, cc-web uniquement)"
 docker compose run --rm --no-deps cc-migrate 2>&1 | tail -4
