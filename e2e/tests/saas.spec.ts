@@ -155,7 +155,8 @@ test.describe('Commerçant et client', () => {
   test('inscription autonome d’un commerce jusqu’au parcours de démarrage', async ({ page }) => {
     await resetLimits();
     await page.goto('/inscription');
-    if (await page.getByText(/Démarrer l’essai sans choisir/).isVisible().catch(() => false)) await page.getByRole('button', { name: 'Continuer' }).click();
+    await page.getByRole('radio', { name: /20/ }).check();
+    await page.getByRole('button', { name: 'Continuer' }).click();
     const id = uniq();
     await page.getByLabel('Prénom').fill('Nora'); await page.getByLabel('Nom', { exact: true }).fill('Test');
     await page.getByLabel(/Adresse e-mail professionnelle/).fill(`nora-${id}@e2e.test`);
