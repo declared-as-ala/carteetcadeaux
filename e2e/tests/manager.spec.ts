@@ -83,39 +83,7 @@ test.describe.serial('Dashboard Gérant (Café Jasmin)', () => {
 
     // Statistiques : 4 KPI distincts + définitions
     await page.goto('/pro/statistiques');
-    for (const k of ['Nouveaux clients', 'Tampons distribués', 'Cadeaux gagnés', 'Cadeaux utilisés']) await expect(page.locator('dt', { hasText: new RegExp('^' + k + '
-    await page.screenshot({ path: join(SHOTS, 'gerant-stats-1280.png'), fullPage: true });
-
-    // Export CSV : limité au commerce, cellules protégées
-    const href = await page.getByRole('link', { name: /Exporter/ }).getAttribute('href');
-    const csv = await api.get(`${baseURL}${href}`);
-    expect(csv.status()).toBe(200);
-    expect(csv.headers()['content-type']).toContain('text/csv');
-    const text = await csv.text();
-    expect(text).toContain(gname);
-    expect(text).toContain('PURCHASE_REVERSAL');
-    expect(text).not.toContain('Boulangerie');
-    for (const w of [360, 768]) {
-      await page.setViewportSize({ width: w, height: 900 });
-      for (const p of ['/pro/operations', '/pro/statistiques', '/pro/equipe', '/pro/historique']) { await page.goto(p); await page.waitForLoadState('networkidle'); expect(await noHScroll(page), `${p}@${w}`).toBe(true); }
-      await page.screenshot({ path: join(SHOTS, `gerant-stats-${w}.png`), fullPage: true });
-    }
-    await ctx.close();
-  });
-
-  test('isolation : le gérant de la boulangerie ne voit rien du Café Jasmin', async ({ browser }) => {
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-    const page = await ctx.newPage();
-    await page.goto('/pro/connexion');
-    await uiLogin(page, 'gerant.ble@demo.test');
-    await page.waitForURL(/\/pro\/scanner/);
-    await expect(page.getByText('Boulangerie Blé Doré').first()).toBeVisible();
-    await page.goto('/pro/operations');
-    await expect(page.getByText(gname)).toHaveCount(0);
-    await ctx.close();
-  });
-});
-) })).toBeVisible();
+    for (const k of ['Nouveaux clients', 'Tampons distribués', 'Cadeaux gagnés', 'Cadeaux utilisés']) await expect(page.locator('dt', { hasText: new RegExp('^' + k + '$') })).toBeVisible();
     await expect(page.getByText('Tampons distribués = achats validés non annulés pendant la période.')).toBeVisible();
     await page.screenshot({ path: join(SHOTS, 'gerant-stats-1280.png'), fullPage: true });
 
