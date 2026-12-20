@@ -8,7 +8,7 @@ import { PublicPlan, publicGet } from '@/lib/server-api';
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t, lang } = await getDict();
-  return { title: t.pricing.title, description: t.pricing.title, alternates: { canonical: '/tarifs' } };
+  return { title: t.pricing.title, description: t.pricing.lead, alternates: { canonical: '/tarifs' } };
 }
 
 const ZONES = { tn: { label: 'Tunisie', currency: 'TND', unit: 'DT', country: 'TN' }, eu: { label: 'Europe (France, Belgique)', currency: 'EUR', unit: '€', country: 'FR' } } as const;
