@@ -42,7 +42,9 @@ find src.new -type f \( -name '*.sh' -o -name '*.ts' -o -name '*.tsx' -o -name '
 rm -rf src.prev && mv src src.prev && mv src.new src
 
 echo "== 3. Build"
-docker compose build cc-migrate cc-web 2>&1 | tail -3
+# Construction sequentielle (memoire partagee avec les autres sites du serveur).
+docker compose build cc-migrate 2>&1 | tail -2
+docker compose build cc-web 2>&1 | tail -2
 
 echo "== 4. Migration + redemarrage (cc-api, cc-web uniquement)"
 docker compose run --rm --no-deps cc-migrate 2>&1 | tail -4
