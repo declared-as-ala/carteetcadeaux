@@ -200,7 +200,7 @@ export default function Scanner() {
     ownOps.current.add(r.operationId); setLiveNote(null);
     if (what === 'purchase') {
       purchaseKey.current = newKey(); setConfirmed(false);
-      setPhase({ t: 'done', kind: 'purchase', created: r.rewardCreated, msg: r.rewardCreated ? `Achat validé : seuil de ${card!.threshold} atteint, cadeau créé. Nouveau solde : ${r.stampsAfter}/${card!.threshold}, ${r.rewardsAvailable} cadeau${r.rewardsAvailable > 1 ? 'x' : ''} disponible${r.rewardsAvailable > 1 ? 's' : ''}.` : `Achat enregistré. Nouveau solde : ${r.stampsAfter}/${card!.threshold}.` });
+      setPhase({ t: 'done', kind: 'purchase', created: r.rewardCreated, msg: r.rewardCreated ? `${card!.threshold === 10 ? 'Dixième' : `${card!.threshold}e`} achat validé : cadeau créé, compteur remis à 0.` : `Achat enregistré : ${r.stampsAfter} sur ${card!.threshold}.` });
     } else {
       if (rewardId) delete redeemKeys.current[rewardId];
       setPickReward(null);
