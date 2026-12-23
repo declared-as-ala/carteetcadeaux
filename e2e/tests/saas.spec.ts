@@ -119,7 +119,7 @@ test.describe('Commerçant et client', () => {
     await shot(page, 'pro-card-editor');
     await page.getByRole('button', { name: 'Publier' }).click();
     await expect(page.getByText(/Design publié/)).toBeVisible();
-    await page.goto('/pro/statistiques'); await expect(page.getByText('Taux de retour')).toBeVisible(); await shot(page, 'pro-stats');
+    await page.goto('/pro/statistiques'); await expect(page.getByText('Taux de retour sur la période', { exact: true })).toBeVisible(); await shot(page, 'pro-stats');
     await page.goto('/pro/marketing'); await shot(page, 'pro-marketing');
     await page.goto('/pro/supports'); await page.waitForTimeout(1500); await shot(page, 'pro-supports');
     await page.goto('/pro/scanner'); await shot(page, 'pro-scanner');

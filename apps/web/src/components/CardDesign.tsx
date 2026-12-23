@@ -123,7 +123,8 @@ export function DesignedCard({ design: d, name, logoUrl, stampCount, threshold, 
       </ol>
       <div className="mt-5 flex items-end justify-between gap-3">
         <p className="text-[15px] font-semibold leading-snug" data-testid="card-progress">{P.progress ?? (P.avail ? null : <>{T.reward} : <strong>{reward}</strong></>)}</p>
-        <p className="tnum shrink-0 text-end text-2xl font-extrabold leading-none" aria-hidden>{stampCount}<span className="text-base font-bold opacity-70">/{threshold}</span></p>
+        <p className="tnum shrink-0 text-end text-2xl font-extrabold leading-none">{stampCount}<span className="text-base font-bold opacity-70">/{threshold}</span>
+          <span className="mt-1 block text-xs font-bold opacity-80" aria-label={T.avail(rewardsAvailable)}>🎁 {rewardsAvailable}</span></p>
       </div>
       {P.avail && <p className="mt-3 inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-bold" style={{ background: d.colors.secondary, color: '#fff' }}><Gift aria-hidden className="h-4 w-4" />{P.avail} · {reward}</p>}
     </section>

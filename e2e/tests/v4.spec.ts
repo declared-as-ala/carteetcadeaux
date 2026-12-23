@@ -46,7 +46,7 @@ test('code promotionnel inconnu : message clair, aucun changement de tarif', asy
   await page.getByText(/J’ai un code promo/).click();
   await page.getByLabel('Code promotionnel').fill('INEXISTANT');
   await page.getByRole('button', { name: 'Appliquer' }).click();
-  await expect(page.getByRole('alert')).toContainText(/inconnu/i);
+  await expect(page.locator('p[role="alert"]')).toContainText(/inconnu/i);
   await expect(page.getByTestId('after-trial')).toBeVisible();
 });
 

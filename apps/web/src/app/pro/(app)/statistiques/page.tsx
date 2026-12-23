@@ -69,7 +69,7 @@ export default function Stats() {
                 <KpiCard label="Clients réguliers" value={s.regularClients} tone="ok" hint={def('regularClients')} />
                 <KpiCard label="Clients inactifs (30 j)" value={s.inactiveClients} tone="warn" hint={def('inactiveClients')} />
                 <KpiCard label="Jamais d’achat" value={s.neverPurchased ?? 0} hint={def('neverPurchased')} />
-                <KpiCard label="Achats validés" value={s.purchases ?? s.stamps} hint={def('purchases')} />
+                <KpiCard label="Achats de la période" value={s.purchases ?? s.stamps} hint={def('purchases')} />
                 <KpiCard label="Tampons distribués" value={s.stamps} hint={def('stamps')} />
                 <KpiCard label="Jours de visite" value={s.visitDays ?? 0} hint={def('visitDays')} />
                 <KpiCard label="Cadeaux gagnés" value={s.rewardsEarned} tone="cyan" hint={def('rewardsEarned')} />
