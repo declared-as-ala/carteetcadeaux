@@ -18,6 +18,12 @@ import { slugSchema, sniffImage } from './admin.controller';
 const RESERVED = new Set(['admin', 'pro', 'api', 'connexion', 'compte', 'mes-cartes', 'aide', 'tarifs', 'demo', 'contact', 'inscription', 'secteurs', 'faq', 'legal', 'c']);
 export const slugify = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'commerce';
 const STEPS = ['program', 'design', 'qr', 'done'] as const;
+/** Regle unique (serveur) de l etat de mise en place : un commerce ACTIF est ouvert, quelle que soit l etape memorisee. */
+export function setupState(m: { status: string; onboardingStep: string | null }) {
+  if (m.status === 'ACTIVE') return { setup: 'OPEN' as const, resumeStep: null };
+  if (m.status === 'PREPARATION') return { setup: 'PREPARING' as const, resumeStep: m.onboardingStep ?? 'done' };
+  return { setup: m.status as 'SUSPENDED' | 'CLOSED', resumeStep: null };
+}
 
 @Controller('v1')
 export class PublicController {
@@ -195,7 +201,7 @@ export class PublicController {
   async onboarding(@CurrentCtx() ctx: Ctx) {
     const m = await this.prisma.merchant.findUniqueOrThrow({ where: { id: ctx.merchantId! }, include: { program: true } });
     return {
-      step: m.onboardingStep, steps: STEPS, emailVerified: !!ctx.user.emailVerifiedAt, status: m.status, slug: m.slug, signupSource: m.signupSource, publicUrl: `${this.cfg.publicBaseUrl}/c/${m.slug}`,
+      ...setupState(m), step: m.status === 'ACTIVE' ? null : m.onboardingStep, steps: STEPS, emailVerified: !!ctx.user.emailVerifiedAt, status: m.status, slug: m.slug, signupSource: m.signupSource, publicUrl: `${this.cfg.publicBaseUrl}/c/${m.slug}`,
       program: { threshold: m.program!.threshold, rewardLabel: m.program!.rewardLabel, eligibilityText: m.program!.eligibilityText, locked: !!m.program!.activatedAt },
       merchant: { name: m.name, offerText: m.offerText, termsText: m.termsText, logoUrl: m.logoUrl, primaryColor: m.primaryColor, accentColor: m.accentColor, category: m.category, city: m.city, phone: m.phone, address: m.address },
     };
@@ -227,8 +233,10 @@ export class PublicController {
   @HttpCode(200)
   async step(@CurrentCtx() ctx: Ctx, @Body() body: unknown) {
     const { step } = parse(z.object({ step: z.enum(STEPS) }), body);
-    await this.prisma.merchant.update({ where: { id: ctx.merchantId! }, data: { onboardingStep: step === 'done' ? null : step } });
-    return { step };
+    const m = await this.prisma.merchant.findUniqueOrThrow({ where: { id: ctx.merchantId! }, select: { status: true } });
+    // Une fois ouvert, revisiter une etape (personnalisation) ne relance jamais la mise en place.
+    if (m.status === 'PREPARATION') await this.prisma.merchant.update({ where: { id: ctx.merchantId! }, data: { onboardingStep: step === 'done' ? null : step } });
+    return { step, setup: setupState({ status: m.status, onboardingStep: null }).setup };
   }
 
   /** Activation par le gerant d'un commerce inscrit en autonomie : e-mail verifie + abonnement d'essai ou actif. */

@@ -71,8 +71,7 @@ export default function MerchantPage({ params }: { params: Promise<{ slug: strin
           ) : (
             <>
               <DesignedCard lang={lang} nameAs="h2" design={m.design} name={m.name} logoUrl={m.logoUrl} stampCount={0} threshold={m.threshold ?? 10} rewardLabel={m.rewardLabel ?? ''} offer={m.offerText} />
-              <p className="mt-4 text-[17px] font-bold text-ink">{m.offerText}</p>
-              {m.rewardLabel && <p className="mt-1 flex items-center gap-2 text-muted"><Gift aria-hidden className="h-4 w-4 text-accent" />{m.threshold} passages validés = {m.design.rewardText || m.rewardLabel}.</p>}
+              {m.rewardLabel && <p className="mt-4 flex items-center gap-2 text-muted"><Gift aria-hidden className="h-4 w-4 text-accent" />{m.threshold} passages validés = {m.design.rewardText || m.rewardLabel}.</p>}
               {NOTICE[m.status] && <Notice tone="warn" className="mt-4">{NOTICE[m.status]}</Notice>}
               {m.joinOpen && (
                 <label className="mt-5 flex cursor-pointer items-start gap-3 rounded-2xl bg-white p-4 text-[15px] ring-1 ring-inset ring-line">

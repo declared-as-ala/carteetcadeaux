@@ -40,6 +40,20 @@ const isMerchantQr = (raw: string) => /^https?:\/\/[^/]+\/c\/[a-z0-9-]+\/?$/i.te
 type Detector = { detect: (src: CanvasImageSource) => Promise<{ rawValue: string }[]> };
 const msg = (e: unknown) => (e instanceof ApiError ? ERR[e.code] ?? e.message : 'Erreur inattendue.');
 
+/** Retour sensoriel apres CONFIRMATION serveur uniquement : son bref + vibration, desactivables (memorises sur l'appareil). */
+const FB_KEY = 'cc-scan-feedback';
+function readFeedback() { try { return JSON.parse(localStorage.getItem(FB_KEY) ?? 'null') ?? { sound: true, vibrate: true }; } catch { return { sound: true, vibrate: true }; } }
+function beep(ok: boolean) {
+  try {
+    const C = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!C) return;
+    const ac = new C(); const o = ac.createOscillator(); const g = ac.createGain();
+    o.frequency.value = ok ? 880 : 220; o.type = 'sine'; g.gain.setValueAtTime(0.0001, ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.25, ac.currentTime + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + (ok ? 0.18 : 0.35));
+    o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.4); o.onended = () => ac.close();
+  } catch { /* son indisponible : le retour visuel suffit */ }
+}
+
 export default function Scanner() {
   const me = useProMe();
   const writable = me.merchant!.status === 'ACTIVE';
@@ -61,6 +75,10 @@ export default function Scanner() {
   const busy = phase.t === 'pending';
   const ownOps = useRef(new Set<string>()); // operations lancees depuis CET ecran (pour distinguer celles d'un collegue)
   const [liveNote, setLiveNote] = useState<string | null>(null);
+  const [fb, setFb] = useState<{ sound: boolean; vibrate: boolean }>({ sound: true, vibrate: true });
+  useEffect(() => { setFb(readFeedback()); }, []);
+  const saveFb = (v: { sound: boolean; vibrate: boolean }) => { setFb(v); try { localStorage.setItem(FB_KEY, JSON.stringify(v)); } catch { /* rien */ } };
+  const signal = (ok: boolean) => { if (fb.sound) beep(ok); if (fb.vibrate) navigator.vibrate?.(ok ? [40, 40, 40] : [200]); };
 
   useEffect(() => {
     setOnline(navigator.onLine);
@@ -105,7 +123,8 @@ export default function Scanner() {
       let detector: Detector | null = null;
       if (BD) { try { const f = await BD.getSupportedFormats?.(); if (!f || f.includes('qr_code')) detector = new BD({ formats: ['qr_code'] }); } catch { detector = null; } }
       let last = 0, busyFrame = false, n = 0;
-      const found = (data: string) => { stopCam(); resolve({ qr: data }); };
+      let hit = false; // une seule lecture : la detection est suspendue des le premier QR lu
+      const found = (data: string) => { if (hit) return; hit = true; stopCam(); resolve({ qr: data }); };
       const tick = (ts: number) => {
         raf.current = requestAnimationFrame(tick);
         if (busyFrame || ts - last < (detector ? 90 : 140) || v.readyState < 2) return; last = ts;
@@ -153,7 +172,7 @@ export default function Scanner() {
       onSuccess(r, 'purchase');
     } catch (e) {
       if (e instanceof ApiError && e.uncertain) await checkStatus('purchase', key, card.cardId);
-      else setPhase({ t: 'error', msg: msg(e) });
+      else { setPhase({ t: 'error', msg: msg(e) }); signal(false); }
     }
   }
   async function redeem(rewardId: string) {
@@ -165,7 +184,7 @@ export default function Scanner() {
       onSuccess(r, 'redeem', rewardId);
     } catch (e) {
       if (e instanceof ApiError && e.uncertain) await checkStatus('redeem', key, rewardId);
-      else setPhase({ t: 'error', msg: msg(e) });
+      else { setPhase({ t: 'error', msg: msg(e) }); signal(false); }
     }
   }
   /** Reponse incertaine : on interroge le statut de LA MEME cle avant de proposer de recommencer. */
@@ -181,13 +200,13 @@ export default function Scanner() {
     ownOps.current.add(r.operationId); setLiveNote(null);
     if (what === 'purchase') {
       purchaseKey.current = newKey(); setConfirmed(false);
-      setPhase({ t: 'done', kind: 'purchase', created: r.rewardCreated, msg: r.rewardCreated ? 'Dixième achat validé : cadeau créé, compteur remis à 0.' : `Achat enregistré : ${r.stampsAfter} sur ${card!.threshold}.` });
+      setPhase({ t: 'done', kind: 'purchase', created: r.rewardCreated, msg: r.rewardCreated ? `Achat validé : seuil de ${card!.threshold} atteint, cadeau créé. Nouveau solde : ${r.stampsAfter}/${card!.threshold}, ${r.rewardsAvailable} cadeau${r.rewardsAvailable > 1 ? 'x' : ''} disponible${r.rewardsAvailable > 1 ? 's' : ''}.` : `Achat enregistré. Nouveau solde : ${r.stampsAfter}/${card!.threshold}.` });
     } else {
       if (rewardId) delete redeemKeys.current[rewardId];
       setPickReward(null);
       setPhase({ t: 'done', kind: 'redeem', msg: 'Cadeau utilisé. Aucun tampon n’est ajouté.' });
     }
-    navigator.vibrate?.([40, 40, 40]);
+    signal(true);
     // Etat affiche = etat confirme par le serveur.
     await api<CardInfo>(`/v1/pro/cards/${card!.cardId}`).then(setCard).catch(() => undefined);
   }
@@ -256,6 +275,10 @@ export default function Scanner() {
           )}
           {resolveErr && <Notice tone="danger" className="mt-3">{resolveErr}{resolveErr.startsWith('Votre session a expiré') && <> <a className="font-bold underline" href="/pro/connexion">Se reconnecter</a></>}</Notice>}
           <CouponPanel writable={writable} online={online} />
+          <fieldset className="mt-4 flex flex-wrap gap-4 text-sm text-muted"><legend className="sr-only">Retour après validation</legend>
+            <label className="flex min-h-[44px] items-center gap-2"><input type="checkbox" className="h-5 w-5 accent-[var(--brand)]" checked={fb.sound} onChange={(e) => saveFb({ ...fb, sound: e.target.checked })} />Son de confirmation</label>
+            <label className="flex min-h-[44px] items-center gap-2"><input type="checkbox" className="h-5 w-5 accent-[var(--brand)]" checked={fb.vibrate} onChange={(e) => saveFb({ ...fb, vibrate: e.target.checked })} />Vibration</label>
+          </fieldset>
         </section>
       )}
 

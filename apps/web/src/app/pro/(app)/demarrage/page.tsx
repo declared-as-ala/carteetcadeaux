@@ -7,7 +7,7 @@ import { CardEditor } from '@/components/CardEditor';
 import { SupportsPanel } from '@/components/SupportsPanel';
 import { Loading, Notice, PageHeader, Skeleton, Spinner, cx } from '@/components/ui';
 
-interface Onb { step: string | null; steps: string[]; emailVerified: boolean; status: string; signupSource: string; slug: string; publicUrl: string; program: { threshold: number; rewardLabel: string; eligibilityText: string; locked: boolean }; merchant: { name: string; offerText: string; termsText: string } }
+interface Onb { setup: 'OPEN' | 'PREPARING' | 'SUSPENDED' | 'CLOSED'; resumeStep: string | null; step: string | null; steps: string[]; emailVerified: boolean; status: string; signupSource: string; slug: string; publicUrl: string; program: { threshold: number; rewardLabel: string; eligibilityText: string; locked: boolean }; merchant: { name: string; offerText: string; termsText: string } }
 const LABEL: Record<string, string> = { program: 'Programme', design: 'Carte', qr: 'QR code', done: 'Ouverture' };
 
 /** Parcours guide (reprenable a tout moment) : programme -> personnalisation -> QR -> ouverture des inscriptions. */
@@ -18,7 +18,7 @@ export default function Demarrage() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const load = useCallback(() => api<Onb>('/v1/manager/onboarding').then((x) => {
-    setO(x); setStep(x.status === 'ACTIVE' ? 'done' : x.step ?? 'done');
+    setO(x); setStep(x.setup === 'PREPARING' ? x.resumeStep ?? 'done' : 'done'); window.dispatchEvent(new Event('cc:onboarding'));
     setF({ offerText: x.merchant.offerText, rewardLabel: x.program.rewardLabel, threshold: x.program.threshold, eligibilityText: x.program.eligibilityText, termsText: x.merchant.termsText });
   }), []);
   useEffect(() => { load().catch(() => undefined); }, [load]);
@@ -59,10 +59,14 @@ export default function Demarrage() {
       {step === 'qr' && (<div><div className="panel"><SupportsPanel base="/v1/manager" publicUrl={o.publicUrl} /></div><div className="mt-5 flex justify-end"><button className="btn btn-primary btn-lg" onClick={() => go('done')}>Continuer</button></div></div>)}
       {step === 'done' && (
         <section className="panel text-center !p-8">
-          {o.status === 'ACTIVE' ? (
+          {o.setup === 'SUSPENDED' || o.setup === 'CLOSED' ? (
+            <><h2 className="text-2xl font-extrabold text-brand">Commerce {o.setup === 'SUSPENDED' ? 'suspendu' : 'fermé'}</h2>
+              <p className="mx-auto mt-2 max-w-lg text-muted">Votre programme a déjà été configuré : il n’y a pas d’inscription à reprendre. Les cartes, soldes et cadeaux de vos clients sont conservés. Contactez l’équipe pour connaître la marche à suivre.</p>
+              <Link href="/pro/support" className="btn btn-ghost btn-lg mt-5">Contacter l’équipe</Link></>
+          ) : o.status === 'ACTIVE' ? (
             <><PartyPopper aria-hidden className="mx-auto h-10 w-10 text-accent" /><h2 className="mt-3 text-2xl font-extrabold text-brand">Votre programme est ouvert !</h2>
               <p className="mt-2 text-muted">Vos clients peuvent créer leur carte en scannant votre QR code. Validez leurs achats depuis le scanner.</p>
-              <div className="mt-5 flex flex-wrap justify-center gap-3"><Link href="/pro/scanner" className="btn btn-primary btn-lg">Ouvrir le scanner</Link><Link href="/pro/supports" className="btn btn-ghost btn-lg">Imprimer mes affiches</Link></div></>
+              <div className="mt-5 flex flex-wrap justify-center gap-3"><Link href="/pro/scanner" className="btn btn-primary btn-lg">Ouvrir le scanner</Link><Link href="/pro/supports" className="btn btn-ghost btn-lg">Imprimer mes affiches</Link></div><Link href="/pro/carte" className="mt-4 inline-block text-sm font-semibold text-brand underline">Personnaliser ma carte</Link></>
           ) : o.signupSource !== 'SELF' ? (
             <><Rocket aria-hidden className="mx-auto h-10 w-10 text-accent" /><h2 className="mt-3 text-2xl font-extrabold text-brand">Configuration terminée</h2>
               <p className="mx-auto mt-2 max-w-lg text-muted">L’équipe Carte & Cadeaux ouvrira les inscriptions de votre commerce après vérification. Vous serez prévenu ; en attendant, vous pouvez continuer à personnaliser votre carte.</p>

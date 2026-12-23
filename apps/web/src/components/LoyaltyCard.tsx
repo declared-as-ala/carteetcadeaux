@@ -1,8 +1,8 @@
 'use client';
 import { Gift } from 'lucide-react';
 import QRCode from 'qrcode';
-import { CSSProperties, useEffect, useState } from 'react';
-import { Design, DesignFont, DesignedCard } from './CardDesign';
+import { CSSProperties, useEffect, useRef, useState } from 'react';
+import { Design, DesignFont, DesignedCard, defaultDesign } from './CardDesign';
 import { useI18n } from '@/lib/i18n-client';
 
 /**
@@ -52,46 +52,58 @@ export interface CardView {
 }
 
 /**
- * Carte de fidelite (charte « Carte et Cadeaux », p. 5-6) : surface creme, libelle en capitales, compteur ecrit
- * « 8 visites sur 10 » puis phrase d encouragement, symboles souriants. L identite du COMMERCE (logo, couleur des
- * tampons) est conservee ; la structure, la typographie (Noto Sans) et l etoile orange viennent de la charte.
+ * Carte de fidelite : un seul rendu partout (page commerce, « Mes cartes », apercu de l'editeur). Sans design publie,
+ * le design par defaut aux couleurs du commerce est utilise. Les textes saisis par le commerce ne sont jamais traduits.
  */
-export function LoyaltyCardFace({ card, compact }: { card: CardView; compact?: boolean }) {
+export function LoyaltyCardFace({ card, compact, offer }: { card: CardView; compact?: boolean; offer?: string | null }) {
   const { lang } = useI18n();
   const m = card.merchant;
-  // Design publie par le commerce (editeur de carte) : rendu identique a l'apercu de l'editeur.
-  if (m.design) return <><DesignFont font={m.design.font} /><DesignedCard lang={lang} design={m.design} name={m.name} logoUrl={m.logoUrl} stampCount={card.stampCount} threshold={card.threshold} rewardLabel={card.rewardLabel} rewardsAvailable={card.rewardsAvailable} cardRef={card.id.slice(-4).toUpperCase()} compact={compact} /></>;
-  const remaining = card.threshold - card.stampCount;
-  const visits = (n: number) => `${n} visite${n > 1 ? 's' : ''}`;
+  const design = m.design ?? defaultDesign(m.primaryColor, m.accentColor);
+  return <><DesignFont font={design.font} /><DesignedCard lang={lang} design={design} name={m.name} logoUrl={m.logoUrl} offer={offer} stampCount={card.stampCount} threshold={card.threshold} rewardLabel={card.rewardLabel} rewardsAvailable={card.rewardsAvailable} cardRef={card.id.slice(-4).toUpperCase()} compact={compact} /></>;
+}
+
+const ZOOM = {
+  fr: { open: 'Agrandir mon QR code', close: 'Fermer', title: (n: string) => `Ma carte ${n}`, hint: 'Montrez cet écran au commerçant.', backup: 'Code de secours' },
+  en: { open: 'Enlarge my QR code', close: 'Close', title: (n: string) => `My ${n} card`, hint: 'Show this screen to the staff.', backup: 'Backup code' },
+  ar: { open: 'تكبير رمز QR الخاص بي', close: 'إغلاق', title: (n: string) => `بطاقتي لدى ${n}`, hint: 'اعرض هذه الشاشة على التاجر.', backup: 'الرمز الاحتياطي' },
+};
+
+/**
+ * QR personnel agrandi : vue plein ecran (API Fullscreen) ; si le navigateur la refuse (iPhone notamment),
+ * la meme vue s'affiche en surcouche integree. Contenu du QR inchange (jeton opaque).
+ */
+export function QrZoom({ token, merchantName, backupCode }: { token: string; merchantName: string; backupCode?: string }) {
+  const { lang } = useI18n();
+  const T = ZOOM[lang] ?? ZOOM.fr;
+  const [open, setOpen] = useState(false);
+  const [svg, setSvg] = useState('');
+  const box = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const closeBtn = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (open) QRCode.toString(token, { type: 'svg', errorCorrectionLevel: 'M', margin: 4, color: { dark: '#000000', light: '#ffffff' } }).then(setSvg); }, [open, token]);
+  useEffect(() => {
+    if (!open) return;
+    closeBtn.current?.focus();
+    box.current?.requestFullscreen?.().catch(() => undefined); // refus : la surcouche reste affichee
+    const onFs = () => { if (!document.fullscreenElement && open) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('fullscreenchange', onFs); document.addEventListener('keydown', onKey);
+    const prev = document.body.style.overflow; document.body.style.overflow = 'hidden';
+    return () => { document.removeEventListener('fullscreenchange', onFs); document.removeEventListener('keydown', onKey); document.body.style.overflow = prev; };
+  }, [open]);
+  const close = () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => undefined); setOpen(false); trigger.current?.focus(); };
   return (
-    <section className="relative overflow-hidden rounded-[22px] border border-line bg-paper p-5 shadow-card sm:p-6" aria-label={`Carte de fidélité ${m.name}`}>
-      <header className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          {m.logoUrl
-            // eslint-disable-next-line @next/next/no-img-element
-            ? <img src={m.logoUrl} alt="" width={44} height={44} className="h-11 w-11 rounded-xl border border-line bg-white object-cover p-0.5" />
-            : <span aria-hidden className="grid h-11 w-11 place-items-center rounded-xl text-xl font-bold text-white" style={{ background: m.primaryColor }}>{m.name.slice(0, 1)}</span>}
-          <div className="min-w-0">
-            <p className="text-xs font-bold uppercase tracking-[.06em] text-brand">Ma carte de fidélité</p>
-            <p className="truncate text-xl font-bold leading-tight text-ink">{m.name}</p>
-          </div>
+    <>
+      <button ref={trigger} type="button" className="btn btn-primary mt-4 w-full" onClick={() => setOpen(true)} aria-haspopup="dialog">{T.open}</button>
+      {open && (
+        <div ref={box} role="dialog" aria-modal="true" aria-label={T.title(merchantName)} className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-white p-6 text-center text-black">
+          <p className="text-xl font-extrabold">{merchantName}</p>
+          <div className="aspect-square w-[min(88vw,70vh)] [&>svg]:h-full [&>svg]:w-full" role="img" aria-label="QR code personnel" dangerouslySetInnerHTML={{ __html: svg }} />
+          <p className="text-sm">{T.hint}</p>
+          {backupCode && <p className="font-mono text-2xl font-bold tracking-[.14em]" aria-label={`${T.backup} ${backupCode.split('').join(' ')}`}>{formatBackup(backupCode)}</p>}
+          <button ref={closeBtn} type="button" className="btn btn-dark btn-lg min-w-[160px]" onClick={close}>{T.close}</button>
         </div>
-        <span className="shrink-0 rounded-full border border-line bg-white px-2.5 py-1 font-mono text-[11px] tracking-wider text-muted" aria-label={`Carte numéro ${card.id.slice(-4)}`}>N° …{card.id.slice(-4).toUpperCase()}</span>
-      </header>
-
-      <div className="mt-5">
-        <p className="tnum text-[1.75rem] font-bold leading-none text-brand">{card.stampCount} <span className="text-lg font-semibold text-muted">sur {card.threshold} visites</span></p>
-        <p className="mt-1.5 text-[15px] text-ink">
-          {remaining > 0 ? <>Encore <strong>{visits(remaining)}</strong> pour : {card.rewardLabel}.</> : <>Cadeau gagné : {card.rewardLabel} !</>}
-        </p>
-      </div>
-
-      <div className={compact ? 'mt-4' : 'mt-5'}><StampDots count={card.stampCount} threshold={card.threshold} size={compact ? 'sm' : 'md'} color={m.primaryColor} /></div>
-
-      <footer className={`mt-5 flex items-center justify-between rounded-2xl px-4 py-3 ${card.rewardsAvailable > 0 ? 'bg-accent-soft text-accent-text ring-1 ring-inset ring-[#f6c9a8]' : 'bg-white text-muted ring-1 ring-inset ring-line'}`}>
-        <span className="flex items-center gap-2 text-sm font-bold"><Gift aria-hidden className="h-4 w-4" />Cadeaux disponibles</span>
-        <strong className="tnum text-2xl font-bold" aria-label={`${card.rewardsAvailable} cadeaux disponibles`}>{card.rewardsAvailable}</strong>
-      </footer>
-    </section>
+      )}
+    </>
   );
 }

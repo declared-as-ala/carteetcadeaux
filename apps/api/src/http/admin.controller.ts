@@ -87,6 +87,25 @@ function period(q: { from?: string; to?: string }) {
   return { from, to, lo: new Date(`${from}T00:00:00Z`), hi: new Date(Date.parse(`${to}T00:00:00Z`) + 86400_000) };
 }
 
+/**
+ * Resume lisible d'un evenement d'audit, calcule a partir de ses donnees (les details techniques restent dans le journal).
+ * Une alerte signale une activite a verifier : elle ne conclut jamais a une fraude.
+ */
+export function describeAudit(r: { action: string; targetId: string | null; merchantId: string | null; metadata: unknown }) {
+  const md = (r.metadata ?? {}) as Record<string, unknown>;
+  const n = (k: string) => (typeof md[k] === 'number' ? (md[k] as number) : null);
+  const ref = r.targetId ? `…${r.targetId.slice(-4).toUpperCase()}` : null;
+  const link = r.merchantId ? `/admin/commerces/${r.merchantId}?tab=historique` : null;
+  let summary: string | null = null;
+  if (r.action === 'alert.card_velocity') summary = `${n('purchases10min') ?? 'Plusieurs'} achats validés en 10 minutes sur la même carte (${ref ?? 'carte'}). Activité à vérifier.`;
+  else if (r.action === 'alert.staff_volume') summary = `${n('purchases10min') ?? 'De nombreux'} achats validés en 10 minutes par le même compte professionnel. Activité à vérifier.`;
+  else if (r.action === 'auth.account_locked') summary = 'Compte verrouillé temporairement après plusieurs échecs de connexion.';
+  else if (r.action === 'auth.login_failed') summary = 'Échec de connexion.';
+  else if (r.action === 'operation.reversed') summary = 'Achat annulé par correction.';
+  else if (r.action === 'merchant.status_changed' && typeof md.to === 'string') summary = `Statut du commerce : ${md.from ?? '?'} → ${md.to}.`;
+  return { summary, ref, link: r.action.startsWith('alert.') || r.action === 'operation.reversed' ? link : null };
+}
+
 @Controller('v1/admin')
 export class AdminController {
   constructor(
@@ -514,6 +533,7 @@ export class AdminController {
       await tx.$queryRaw`SELECT id FROM merchants WHERE id = ${id}::uuid FOR UPDATE`;
       await tx.merchant.update({ where: { id }, data: { status } });
       // L'activation fixe le seuil : le programme est desormais verrouille.
+      if (status === 'ACTIVE') await tx.merchant.update({ where: { id }, data: { onboardingStep: null } });
       if (status === 'ACTIVE' && !m.program?.activatedAt) await tx.loyaltyProgram.update({ where: { merchantId: id }, data: { activatedAt: new Date() } });
       if (status === 'ACTIVE') await this.billing.startTrialIfPending(ctx.user.id, id, tx);
       await this.audit.log({ actorUserId: ctx.user.id, merchantId: id, action: 'merchant.status_changed', targetType: 'merchant', targetId: id, metadata: { from: m.status, to: status } }, tx);
@@ -552,7 +572,7 @@ export class AdminController {
     const users = await this.prisma.user.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.actorUserId).filter(Boolean) as string[])] } }, select: { id: true, email: true } });
     const merchants = await this.prisma.merchant.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.merchantId).filter(Boolean) as string[])] } }, select: { id: true, name: true } });
     const u = new Map(users.map((x) => [x.id, x.email])), m = new Map(merchants.map((x) => [x.id, x.name]));
-    return rows.map((r) => ({ ...r, actor: r.actorUserId ? u.get(r.actorUserId) ?? null : null, merchant: r.merchantId ? m.get(r.merchantId) ?? null : null }));
+    return rows.map((r) => ({ ...r, ...describeAudit(r), actor: r.actorUserId ? u.get(r.actorUserId) ?? null : null, merchant: r.merchantId ? m.get(r.merchantId) ?? null : null }));
   }
 
   @Get('audit.csv')

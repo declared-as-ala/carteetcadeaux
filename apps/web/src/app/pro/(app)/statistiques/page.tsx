@@ -9,7 +9,7 @@ import { Badge, KpiCard, LiveIndicator, Loading, Notice, PageHeader, Skeleton } 
 interface Summary {
   from: string; to: string; previous: Record<string, number | string>; totalClients: number; totalCards: number; inactiveClients: number; rewardsAvailable: number;
   newClients: number; stamps: number; activeClients: number; regularClients: number; rewardsEarned: number; rewardsRedeemed: number;
-  avgVisits: number | null; returnRate: number | null; retentionRate: number | null; redemptionRate: number | null; avgDaysToReward: number | null; definitions: Record<string, string>;
+  avgVisits: number | null; returnRate: number | null; returnRateBase?: { returning: number; active: number; from: string; to: string }; multiPurchaseRate?: number | null; multiPurchaseClients?: number; purchases?: number; visitDays?: number; neverPurchased?: number; retentionRate: number | null; redemptionRate: number | null; avgDaysToReward: number | null; definitions: Record<string, string>;
 }
 interface Charts { weekday: { k: number; n: number }[]; hour: { k: number; n: number }[]; recurrence: { k: string; n: number }[]; daily: { day: string; stamps: number; signups: number; rewardsEarned: number; rewardsRedeemed: number }[] }
 interface Op { id: string; at: string; type: string; client: string | null; actor: string | null; stampsAfter: number }
@@ -67,13 +67,17 @@ export default function Stats() {
                 <KpiCard label="Nouveaux clients" value={s.newClients} tone="cyan" hint={def('newClients')} />
                 <KpiCard label="Clients actifs" value={s.activeClients} tone="ok" hint={def('activeClients')} />
                 <KpiCard label="Clients réguliers" value={s.regularClients} tone="ok" hint={def('regularClients')} />
-                <KpiCard label="Clients inactifs" value={s.inactiveClients} tone="warn" hint={def('inactiveClients')} />
+                <KpiCard label="Clients inactifs (30 j)" value={s.inactiveClients} tone="warn" hint={def('inactiveClients')} />
+                <KpiCard label="Jamais d’achat" value={s.neverPurchased ?? 0} hint={def('neverPurchased')} />
+                <KpiCard label="Achats validés" value={s.purchases ?? s.stamps} hint={def('purchases')} />
                 <KpiCard label="Tampons distribués" value={s.stamps} hint={def('stamps')} />
+                <KpiCard label="Jours de visite" value={s.visitDays ?? 0} hint={def('visitDays')} />
                 <KpiCard label="Cadeaux gagnés" value={s.rewardsEarned} tone="cyan" hint={def('rewardsEarned')} />
                 <KpiCard label="Cadeaux utilisés" value={s.rewardsRedeemed} tone="ok" hint={def('rewardsRedeemed')} />
                 <KpiCard label="Cadeaux disponibles" value={s.rewardsAvailable} hint={def('rewardsAvailable')} />
                 <KpiCard label="Fréquence moyenne" value={s.avgVisits ?? '—'} hint={def('avgVisits')} />
-                <KpiCard label="Taux de retour" value={pct(s.returnRate)} hint={def('returnRate')} />
+                <KpiCard label="Taux de retour sur la période" value={s.returnRate === null ? 'Aucune donnée' : pct(s.returnRate)} hint={`${s.returnRateBase ? `${s.returnRateBase.returning} client(s) revenu(s) un autre jour sur ${s.returnRateBase.active} client(s) actif(s), du ${s.returnRateBase.from} au ${s.returnRateBase.to}. ` : ''}${def('returnRate')}`} />
+                <KpiCard label="Clients avec plusieurs achats" value={s.multiPurchaseClients ?? '—'} hint={def('multiPurchaseClients')} />
                 <KpiCard label="Taux de fidélisation" value={pct(s.retentionRate)} hint={def('retentionRate')} />
                 <KpiCard label="Utilisation des cadeaux" value={pct(s.redemptionRate)} hint={def('redemptionRate')} />
                 <KpiCard label="Délai moyen avant cadeau" value={s.avgDaysToReward === null ? '—' : `${s.avgDaysToReward} j`} hint={def('avgDaysToReward')} />

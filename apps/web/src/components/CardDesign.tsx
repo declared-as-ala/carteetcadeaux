@@ -68,10 +68,17 @@ function Stamp({ d, on, last, i }: { d: Design; on: boolean; last: boolean; i: n
 }
 
 const L = {
-  fr: { left: (n: number) => `Encore ${n} passage${n > 1 ? 's' : ''} pour :`, ready: 'disponible !', toUse: (n: number) => `${n} cadeau${n > 1 ? 'x' : ''} à utiliser`, aria: (n: number, t: number) => `${n} tampons sur ${t}`, avail: (n: number) => `${n} cadeau${n > 1 ? 'x' : ''} disponible${n > 1 ? 's' : ''}` },
-  en: { left: (n: number) => `${n} more visit${n > 1 ? 's' : ''} for:`, ready: 'available!', toUse: (n: number) => `${n} reward${n > 1 ? 's' : ''} to use`, aria: (n: number, t: number) => `${n} stamps out of ${t}`, avail: (n: number) => `${n} reward${n > 1 ? 's' : ''} available` },
-  ar: { left: (n: number) => `تبقّى ${n} ${n > 1 ? 'زيارات' : 'زيارة'} للحصول على:`, ready: 'متاحة!', toUse: (n: number) => `${n} هدية للاستعمال`, aria: (n: number, t: number) => `${n} طوابع من ${t}`, avail: (n: number) => `${n} هدية متاحة` },
+  fr: { left: (n: number) => `Encore ${n} passage${n > 1 ? 's' : ''} avant votre cadeau !`, next: (n: number) => `Encore ${n} passage${n > 1 ? 's' : ''} avant le prochain cadeau.`, reward: 'Cadeau', title: 'Carte de fidélité', aria: (n: number, t: number) => `${n} tampons sur ${t}`, avail: (n: number) => `${n} cadeau${n > 1 ? 'x' : ''} disponible${n > 1 ? 's' : ''}` },
+  en: { left: (n: number) => `${n} more visit${n > 1 ? 's' : ''} before your reward!`, next: (n: number) => `${n} more visit${n > 1 ? 's' : ''} before the next reward.`, reward: 'Reward', title: 'Loyalty card', aria: (n: number, t: number) => `${n} stamps out of ${t}`, avail: (n: number) => `${n} reward${n > 1 ? 's' : ''} available` },
+  ar: { left: (n: number) => n === 1 ? 'تبقّت زيارة واحدة قبل هديتك!' : `تبقّى ${n} زيارات قبل هديتك!`, next: (n: number) => n === 1 ? 'تبقّت زيارة واحدة قبل الهدية التالية.' : `تبقّى ${n} زيارات قبل الهدية التالية.`, reward: 'الهدية', title: 'بطاقة الوفاء', aria: (n: number, t: number) => `${n} طوابع من ${t}`, avail: (n: number) => n === 1 ? 'هدية واحدة متاحة' : `${n} هدايا متاحة` },
 };
+/** Message de progression calcule a partir du seuil reel (cadeau disponible + nouveau cycle deja entame compris). */
+export function progressText(stampCount: number, threshold: number, rewardsAvailable: number, lang: CardLang = 'fr') {
+  const T = L[lang] ?? L.fr;
+  const remaining = Math.max(0, threshold - stampCount);
+  if (rewardsAvailable > 0) return { avail: T.avail(rewardsAvailable), progress: remaining > 0 ? T.next(remaining) : null };
+  return { avail: null, progress: remaining > 0 ? T.left(remaining) : null };
+}
 export type CardLang = keyof typeof L;
 
 export interface DesignedCardProps {
@@ -87,7 +94,7 @@ export interface DesignedCardProps {
 export function DesignedCard({ design: d, name, logoUrl, stampCount, threshold, rewardLabel, rewardsAvailable = 0, cardRef, compact, offer, nameAs: NameTag = 'p', lang = 'fr' }: DesignedCardProps) {
   const T = L[lang] ?? L.fr;
   const reward = d.rewardText || rewardLabel;
-  const remaining = Math.max(0, threshold - stampCount);
+  const P = progressText(stampCount, threshold, rewardsAvailable, lang);
   const bg: CSSProperties = d.background.type === 'image' && d.background.assetId
     ? { backgroundImage: `linear-gradient(180deg, rgba(0,0,0,.25), rgba(0,0,0,.45)), url(/api/v1/public/assets/${d.background.assetId})`, backgroundSize: 'cover', backgroundPosition: 'center' }
     : d.background.type === 'gradient'
@@ -104,24 +111,21 @@ export function DesignedCard({ design: d, name, logoUrl, stampCount, threshold, 
             ? <img src={logoUrl} alt="" width={44} height={44} className="h-11 w-11 shrink-0 rounded-xl bg-white object-contain p-0.5" />
             : <span aria-hidden className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-xl font-extrabold" style={{ background: 'rgba(255,255,255,.18)' }}>{(d.displayName || name).slice(0, 1)}</span>}
           <div className="min-w-0">
-            <p className="text-[11px] font-bold uppercase tracking-[.12em] opacity-80">{d.title}</p>
+            <p className="text-[11px] font-bold uppercase tracking-[.12em] opacity-80">{d.title === 'Carte de fidélité' ? T.title : d.title}</p>
             <NameTag className="truncate text-xl font-extrabold leading-tight">{d.displayName || name}</NameTag>
           </div>
         </div>
         {cardRef && <span className="shrink-0 rounded-full px-2.5 py-1 font-mono text-[11px] tracking-wider" style={{ background: 'rgba(255,255,255,.16)' }}>N° …{cardRef}</span>}
       </header>
-      {(d.description || offer) && !compact && <p className="mt-3 text-sm leading-snug opacity-90">{d.description || offer}</p>}
+      {(d.description || offer) && !compact && <p className="mt-3 text-sm leading-snug opacity-90" data-testid="card-offer">{d.description || offer}</p>}
       <ol className="mt-5 grid gap-2.5" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
         {Array.from({ length: threshold }, (_, i) => <li key={i} className="mx-auto w-full max-w-[52px]"><Stamp d={d} on={i < stampCount} last={i === threshold - 1} i={i} /></li>)}
       </ol>
       <div className="mt-5 flex items-end justify-between gap-3">
-        <p className="text-[15px] leading-snug">
-          {rewardsAvailable > 0 ? <strong>🎁 {reward} {T.ready}</strong> : remaining > 0 ? <>{T.left(remaining)} <strong>{reward}</strong></> : <strong>{reward}</strong>}
-        </p>
-        <p className="tnum shrink-0 text-end text-2xl font-extrabold leading-none">{stampCount}<span className="text-base font-bold opacity-70">/{threshold}</span>
-          <span className="mt-1 block text-xs font-bold opacity-80" aria-label={T.avail(rewardsAvailable)}>🎁 {rewardsAvailable}</span></p>
+        <p className="text-[15px] font-semibold leading-snug" data-testid="card-progress">{P.progress ?? (P.avail ? null : <>{T.reward} : <strong>{reward}</strong></>)}</p>
+        <p className="tnum shrink-0 text-end text-2xl font-extrabold leading-none" aria-hidden>{stampCount}<span className="text-base font-bold opacity-70">/{threshold}</span></p>
       </div>
-      {rewardsAvailable > 0 && <p className="mt-3 inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-bold" style={{ background: d.colors.secondary, color: '#fff' }}><Gift aria-hidden className="h-4 w-4" />{T.toUse(rewardsAvailable)}</p>}
+      {P.avail && <p className="mt-3 inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-bold" style={{ background: d.colors.secondary, color: '#fff' }}><Gift aria-hidden className="h-4 w-4" />{P.avail} · {reward}</p>}
     </section>
   );
 }

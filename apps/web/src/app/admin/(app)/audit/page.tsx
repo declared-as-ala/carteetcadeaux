@@ -6,7 +6,7 @@ import { useRealtime } from '@/lib/realtime';
 import { ExportLink } from '@/components/kit';
 import { Badge, EmptyState, Loading, PageHeader, Skeleton } from '@/components/ui';
 
-interface Row { id: string; action: string; createdAt: string; actor: string | null; merchant: string | null; targetType: string | null; metadata: Record<string, unknown> | null }
+interface Row { id: string; action: string; createdAt: string; actor: string | null; merchant: string | null; targetType: string | null; metadata: Record<string, unknown> | null; summary: string | null; ref: string | null; link: string | null }
 const GROUPS: [string, string][] = [['', 'Toutes les actions'], ['auth.', 'Connexions et comptes'], ['merchant.', 'Commerces'], ['access.', 'Accès créés par l’admin'], ['membership.', 'Révocations'], ['invitation.', 'Invitations'], ['operation.', 'Corrections de tampons'], ['card.', 'Créations de cartes'], ['subscription.', 'Abonnements'], ['payment.', 'Paiements'], ['export.', 'Exports sensibles'], ['privacy.', 'Données personnelles'], ['alert.', 'Alertes de sécurité']];
 const LABEL: Record<string, string> = {
   'auth.login_failed': 'Échec de connexion', 'auth.account_locked': 'Compte verrouillé', 'auth.admin_login': 'Connexion admin', 'auth.pro_login': 'Connexion pro', 'auth.admin_denied': 'Accès admin refusé',
@@ -37,7 +37,8 @@ export default function Audit() {
             <td data-label="Événement">{r.action.startsWith('alert.') || r.action === 'auth.account_locked' ? <Badge tone="warn" dot>{LABEL[r.action] ?? r.action}</Badge> : <span>{LABEL[r.action] ?? <code className="text-[13px]">{r.action}</code>}</span>}</td>
             <td data-label="Acteur" className="text-sm [overflow-wrap:anywhere]">{r.actor ?? '—'}</td>
             <td data-label="Commerce" className="text-sm">{r.merchant ?? '—'}</td>
-            <td data-label="Détails" className="max-w-[18rem] truncate text-xs text-muted" title={r.metadata ? JSON.stringify(r.metadata) : ''}>{r.metadata ? JSON.stringify(r.metadata) : ''}</td></tr>)}</tbody></table></div>
+            <td data-label="Détails" className="max-w-[22rem] text-sm">{r.summary ? <span className="text-ink">{r.summary}</span> : r.ref ? <span className="text-muted">Réf. {r.ref}</span> : <span className="text-muted">—</span>}
+              {r.link && <a className="ms-2 font-semibold text-brand underline" href={r.link}>Voir les opérations</a>}</td></tr>)}</tbody></table></div>
       )}
     </div>
   );

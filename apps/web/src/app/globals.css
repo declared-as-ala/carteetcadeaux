@@ -199,3 +199,11 @@ html[dir="rtl"] .cta-pill:hover svg { transform: translateX(-2px) rotate(180deg)
 .cta-pill:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, white); outline-offset: 2px; }
 .cta-pill-lg { min-height: 52px; font-size: 17px; }
 @media (prefers-reduced-motion: reduce) { .cta-pill, .cta-pill svg { transition: none; } .cta-pill:active { transform: none; } }
+
+/* V4 : celebration du cadeau gagne (courte, une fois ; desactivee si l'utilisateur reduit les animations). */
+@media (prefers-reduced-motion: no-preference) {
+  .celebrate { animation: celebrate-in .42s var(--ease-out) both; }
+  .celebrate-burst { position: absolute; inset: -40%; background: radial-gradient(circle, color-mix(in srgb, var(--accent) 35%, transparent) 0 18%, transparent 19%) 0 0 / 38px 38px; opacity: 0; animation: celebrate-burst 1.4s var(--ease-out) 1; pointer-events: none; }
+  @keyframes celebrate-in { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
+  @keyframes celebrate-burst { 0% { opacity: 0; transform: scale(.6); } 30% { opacity: 1; } 100% { opacity: 0; transform: scale(1.2); } }
+}

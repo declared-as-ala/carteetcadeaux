@@ -39,6 +39,8 @@ export default function MerchantDetail({ params }: { params: Promise<{ id: strin
   const { id } = use(params);
   const router = useRouter();
   const [tab, setTab] = useState<Tab>('apercu');
+  // Onglet demande dans l'URL (lien « Voir les opérations » depuis l'audit).
+  useEffect(() => { const t = new URLSearchParams(location.search).get('tab'); if ((['apercu', 'fiche', 'carte', 'acces', 'abonnement', 'supports', 'notes', 'historique'] as string[]).includes(t ?? '')) setTab(t as Tab); }, []);
   const [d, setD] = useState<Detail | null>(null);
   const [stats, setStats] = useState<{ cards: number; clientsActive30: number; stamps: number; rewardsEarned: number; rewardsUsed: number; lastActivityAt: string | null } | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);

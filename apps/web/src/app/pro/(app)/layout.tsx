@@ -13,8 +13,13 @@ import { useMe } from '@/lib/useMe';
 export default function ProLayout({ children }: { children: React.ReactNode }) {
   const { me, error } = useMe('PRO', '/pro/connexion');
   const path = usePathname();
-  const [onb, setOnb] = useState<{ step: string | null; status: string; signupSource: string } | null>(null);
-  useEffect(() => { if (me?.role === 'MANAGER' && !me.mustChangePassword) api<{ step: string | null; status: string; signupSource: string }>('/v1/manager/onboarding').then(setOnb).catch(() => undefined); }, [me]);
+  const [onb, setOnb] = useState<{ setup: 'OPEN' | 'PREPARING' | 'SUSPENDED' | 'CLOSED'; signupSource: string } | null>(null);
+  // Meme regle que le serveur ; relue a chaque navigation et apres l ouverture (evenement cc:onboarding).
+  useEffect(() => {
+    if (me?.role !== 'MANAGER' || me.mustChangePassword) return;
+    const load = () => api<{ setup: 'OPEN' | 'PREPARING' | 'SUSPENDED' | 'CLOSED'; signupSource: string }>('/v1/manager/onboarding').then(setOnb).catch(() => undefined);
+    load(); window.addEventListener('cc:onboarding', load); return () => window.removeEventListener('cc:onboarding', load);
+  }, [me, path]);
   if (error) return <main id="contenu" className="mx-auto max-w-xl px-4 pt-safe"><Notice tone="danger" className="mt-8">{error}</Notice></main>;
   if (!me) return <main id="contenu" className="mx-auto max-w-xl px-4 pt-safe"><Loading><Skeleton className="mt-8 h-64" /></Loading></main>;
   if (me.mustChangePassword) return <ForcePasswordChange />;
@@ -41,7 +46,7 @@ export default function ProLayout({ children }: { children: React.ReactNode }) {
   ];
   async function logout() { await api('/v1/auth/logout', { method: 'POST' }).catch(() => undefined); setCsrf(null); location.href = '/pro/connexion'; }
   const m = me.merchant!;
-  const showOnb = manager && onb && onb.signupSource === 'SELF' && (onb.step || onb.status === 'PREPARATION') && path !== '/pro/demarrage';
+  const showOnb = manager && onb?.setup === 'PREPARING' && onb.signupSource === 'SELF' && path !== '/pro/demarrage';
   return (
     <MeCtx.Provider value={me}>
       <AppShell brand={m.name} sub={manager ? 'Espace gérant' : 'Espace salarié'} accent={m.primaryColor}
@@ -50,7 +55,7 @@ export default function ProLayout({ children }: { children: React.ReactNode }) {
           <Notice tone="info" className="mb-4"><span className="flex flex-wrap items-center justify-between gap-3"><span><strong>Terminez la mise en place de votre programme.</strong> Quelques étapes pour configurer votre carte et ouvrir les inscriptions.</span>
             <Link href="/pro/demarrage" className="btn btn-primary btn-sm"><Rocket aria-hidden className="h-4 w-4" />Continuer</Link></span></Notice>
         )}
-        {m.status !== 'ACTIVE' && !showOnb && (
+        {m.status !== 'ACTIVE' && onb?.setup !== 'OPEN' && !showOnb && (
           <Notice tone="warn" className="mb-4">
             <strong>Commerce {m.status === 'SUSPENDED' ? 'suspendu' : m.status === 'CLOSED' ? 'fermé' : 'en préparation'}.</strong> Consultation uniquement : aucun tampon ne peut être ajouté. Les soldes sont conservés.
           </Notice>

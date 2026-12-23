@@ -5,7 +5,8 @@ import { use, useCallback, useEffect, useRef, useState } from 'react';
 import { useRealtime } from '@/lib/realtime';
 import { ApiError, api, fmtDate, setCsrf } from '@/lib/api';
 import { useMe } from '@/lib/useMe';
-import { CardView, LoyaltyCardFace, PersonalQr, formatBackup } from '@/components/LoyaltyCard';
+import { CardView, LoyaltyCardFace, PersonalQr, QrZoom, formatBackup } from '@/components/LoyaltyCard';
+import { RewardCelebration, useRewardCelebration } from '@/components/RewardCelebration';
 import { InstallHelp } from '@/components/InstallHelp';
 import { ConsentToggle } from '@/components/ClientBits';
 import { PublicShell } from '@/components/PublicShell';
@@ -36,6 +37,8 @@ export default function CardPage({ params }: { params: Promise<{ id: string }> }
     .catch((e) => setErr(e instanceof ApiError && e.status === 404 ? 'Carte introuvable.' : 'Solde non actualisé : vérifiez votre connexion.')), [id]);
 
   useEffect(() => { if (me) load(); }, [me, load]);
+  // Animation « cadeau gagne » : une seule fois par cadeau (memorise sur l'appareil), jamais a chaque actualisation.
+  const celebrate = useRewardCelebration(id, d?.rewards);
   // Temps reel : le serveur pousse le nouvel etat apres COMMIT ; la relecture REST reste la source de verite.
   useRealtime({
     'card.updated': (e) => {
@@ -77,6 +80,7 @@ export default function CardPage({ params }: { params: Promise<{ id: string }> }
 
         <div className="mt-3 grid gap-5 lg:grid-cols-2 lg:items-start lg:gap-8">
           <div className="cardcol space-y-5">
+            {celebrate && <RewardCelebration label={d.rewardLabel} onDone={celebrate.done} />}
             {flash && (
               <div role="status" aria-live="polite" className="feed-in">
                 {flash.kind === 'PURCHASE' && flash.rewardCreated && <Notice tone="ok"><strong>Cadeau débloqué !</strong> {flash.label} est disponible. Présentez votre carte au comptoir.</Notice>}
@@ -90,7 +94,7 @@ export default function CardPage({ params }: { params: Promise<{ id: string }> }
 
             <section className="rise rise-2 panel text-center" aria-labelledby="qr-t">
               <h2 id="qr-t" className="flex items-center justify-center gap-2 font-display text-lg font-bold"><QrCode aria-hidden className="h-[18px] w-[18px] text-brand" />Présentez ce QR au comptoir</h2>
-              {d.qrToken && <div className="mt-4"><PersonalQr token={d.qrToken} /></div>}
+              {d.qrToken && <div className="mt-4"><PersonalQr token={d.qrToken} /><QrZoom token={d.qrToken} merchantName={d.merchant.name} backupCode={d.backupCode} /></div>}
               <p className="mt-4 text-sm text-muted">Si la caméra ne lit pas le QR, donnez ce code de secours :</p>
               <p className="mx-auto mt-2 inline-block select-all rounded-xl bg-paper px-4 py-2.5 font-mono text-2xl font-bold tracking-[.14em]" aria-label={`Code de secours ${d.backupCode?.split('').join(' ')}`}>{d.backupCode && formatBackup(d.backupCode)}</p>
               <p className="mt-3 text-xs text-muted">Ce QR identifie votre carte mais ne prouve ni votre identité ni un achat. Ne le partagez pas inutilement.</p>
