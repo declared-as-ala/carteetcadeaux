@@ -57,3 +57,15 @@ Réalisée selon `prompt.txt` (8 phases). Points clés :
 - WhatsApp commercial utilise contact.whatsapp et des messages localisés FR, EN et AR.
 - Le catalogue et la validation des devis Art Vision imposent les options exclusives.
 - Vérifications locales initiales : compilation Next réussie, 120 tests API réussis et 4 scénarios Playwright V3 réussis. Les contrôles physiques et la réception Brevo sont à effectuer.
+
+## V4 (2026-12-23) — corrections d'audit, relances, codes promo, textes juridiques
+
+- **Inscription** : le choix explicite (offre cliquée) l'emporte sur le brouillon ; pays, offre, devise, prix, URL et brouillon changent ensemble ; récapitulatif « dû pendant l'essai / puis » ; changement de prix = nouveau total + confirmation. Serveur : devise, pays, offre et prix revalidés avant toute création.
+- **Mise en place** : une seule règle serveur (`setupState`) ; un commerce ACTIF n'est jamais « en préparation ».
+- **Carte client / scanner** : un seul message de progression (singulier à 9/10), « Agrandir mon QR code » (plein écran, repli intégré), animation « cadeau gagné » une seule fois, scanner : lecture unique, son/vibration désactivables après confirmation serveur.
+- **Statistiques** : taux de retour = clients revenus un autre jour ÷ clients actifs ; jours de visite ; inactifs = dernier achat valide ≥ 30 j (jours du fuseau du commerce) ; « jamais d'achat » ; audit lisible.
+- **E-mails** : modèles éditables (plateforme et relance du commerce), 3 langues, aperçu mobile/ordinateur, brouillon/publication/restauration, test vers boîtes autorisées. Relance des clients inactifs (désactivée par défaut, une relance par période, reverification avant envoi, pause, historique).
+- **Codes promo d'abonnement** (créés inactifs ; consommation atomique à la création de l'abonnement) ; **impression sur mesure** (dimensions + unité, 15 cm = 150 mm) ; **renvoi explicite de la notification de devis**.
+- **Textes juridiques** : brouillons générés sans rien inventer (« [À COMPLÉTER] »), liste des informations manquantes, publication explicite et versionnée.
+- **Correctif important** : l'enregistrement des paramètres du Super Admin échouait dès qu'un champ était vide (zod 4 : `record` exhaustif) → `partialRecord`.
+- Migration additive `20261223000100_v4_templates_promo_legal` (5 tables, 3 colonnes). Retour arrière : voir l'en-tête du fichier SQL.
