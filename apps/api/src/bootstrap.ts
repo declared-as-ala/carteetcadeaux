@@ -28,6 +28,11 @@ import { MarketingController } from './http/marketing.controller';
 import { InsightsController } from './http/insights.controller';
 import { PublicController } from './http/public.controller';
 import { PrintController } from './http/print.controller';
+import { CommsController } from './http/comms.controller';
+import { CommerceController } from './http/commerce.controller';
+import { TemplatesService } from './marketing/templates.service';
+import { InactivityService } from './marketing/inactivity.service';
+import { PromoService } from './billing/promo.service';
 import { BillingService } from './billing/billing.service';
 import { MarketingService } from './marketing/marketing.service';
 import { SchedulerService } from './jobs/scheduler.service';
@@ -50,11 +55,11 @@ class AllExceptions implements ExceptionFilter {
 
 export function buildModule(cfg: AppConfig) {
   @Module({
-    controllers: [AuthController, ClientController, ProController, ManagerController, AdminController, BillingController, SupportController, DesignController, MarketingController, InsightsController, PublicController, PrintController],
+    controllers: [AuthController, ClientController, ProController, ManagerController, AdminController, BillingController, SupportController, DesignController, MarketingController, InsightsController, PublicController, PrintController, CommsController, CommerceController],
     providers: [
       { provide: 'CONFIG', useValue: cfg },
       PrismaService, MailService, RateLimitService, AuditService, AuthService, OutboxService, RealtimeService, EngineService, AuthGuard,
-      BillingService, MarketingService, SchedulerService,
+      BillingService, MarketingService, SchedulerService, TemplatesService, InactivityService, PromoService,
       { provide: APP_GUARD, useExisting: AuthGuard },
     ],
     exports: [PrismaService, MailService, AuthService, RealtimeService, BillingService, MarketingService],

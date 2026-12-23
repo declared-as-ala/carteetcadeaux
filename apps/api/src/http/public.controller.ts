@@ -13,6 +13,8 @@ import { AuthService } from '../auth/auth.service';
 import { hashPassword } from '../auth/password';
 import { BillingService, currencyForCountry } from '../billing/billing.service';
 import { MarketingService } from '../marketing/marketing.service';
+import { TemplatesService } from '../marketing/templates.service';
+import { PromoService } from '../billing/promo.service';
 import { slugSchema, sniffImage } from './admin.controller';
 
 const RESERVED = new Set(['admin', 'pro', 'api', 'connexion', 'compte', 'mes-cartes', 'aide', 'tarifs', 'demo', 'contact', 'inscription', 'secteurs', 'faq', 'legal', 'c']);
@@ -35,6 +37,8 @@ export class PublicController {
     @Inject(AuthService) private auth: AuthService,
     @Inject(BillingService) private billing: BillingService,
     @Inject(MarketingService) private mk: MarketingService,
+    @Inject(TemplatesService) private tpl: TemplatesService,
+    @Inject(PromoService) private promos: PromoService,
     @Inject('CONFIG') private cfg: AppConfig,
   ) {}
 
@@ -55,6 +59,18 @@ export class PublicController {
       contact: { email: s['contact.email'] ?? null, phone: s['contact.phone'] ?? null, whatsapp: typeof s['contact.whatsapp'] === 'string' ? s['contact.whatsapp'] : null, address: s['contact.address'] ?? null },
       trialDays: typeof s['trial.days'] === 'number' ? s['trial.days'] : null,
     };
+  }
+
+  /** Apercu d'un code promotionnel pour une offre : tarif normal, remise, prix apres essai, duree et tarif de reprise. Ne consomme rien. */
+  @Post('public/promo/preview')
+  @HttpCode(200)
+  async promoPreview(@Body() body: unknown, @Req() req: Request) {
+    const b = parse(z.object({ code: z.string().trim().min(1).max(40), planId: z.string().uuid() }), body);
+    await this.limits.hit(`promo:ip:${this.ip(req)}`, 20, 3600);
+    const plan = await this.prisma.plan.findFirst({ where: { id: b.planId, active: true, isPublic: true } });
+    if (!plan) throw new AppError(404, 'OFFRE_INCONNUE', 'Offre introuvable.');
+    const q = await this.promos.quote(b.code, plan);
+    return { code: q.code, name: q.promo.name, discountCents: q.discountCents, currency: q.currency, months: q.months, normalPriceCents: q.normalPriceCents, discountedPriceCents: q.discountedPriceCents, resumePriceCents: q.resumePriceCents, dueDuringTrialCents: 0, trialDays: q.trialDays };
   }
 
   @Post('public/contact')
@@ -145,6 +161,7 @@ export class PublicController {
       planId: z.string().uuid().optional(),
       expectedPriceCents: z.number().int().nonnegative().optional(),
       expectedTrialDays: z.number().int().nonnegative().optional(),
+      promoCode: z.string().trim().max(40).optional(), expectedDiscountCents: z.number().int().nonnegative().optional(), lang: z.enum(['fr', 'en', 'ar']).optional(),
       account: z.object({ firstName: z.string().trim().min(1).max(60), lastName: z.string().trim().min(1).max(60), email: z.string().email().max(254), phone: z.string().trim().regex(/^[+0-9 ().-]{6,24}$/).optional(), password: z.string().max(128) }),
       merchant: z.object({ name: z.string().trim().min(2).max(80), slug: slugSchema.optional(), category: z.string().trim().max(40).optional(), country: z.enum(['FR', 'BE', 'TN']), city: z.string().trim().max(80).optional(), phone: z.string().trim().max(30).optional() }),
       acceptTerms: z.literal(true),
@@ -166,11 +183,16 @@ export class PublicController {
         (b.expectedTrialDays !== undefined && b.expectedTrialDays !== plan?.trialDays)) {
       throw new AppError(409, "OFFRE_MODIFIEE", "L’offre a changé. Rechargez la page pour confirmer le nouveau tarif.");
     }
+    // Code promotionnel (facultatif) : valide ici, consomme plus bas dans la MEME transaction que la creation de l'abonnement.
+    const promoQuote = b.promoCode ? await this.promos.quote(b.promoCode, plan) : null;
+    if (promoQuote && b.expectedDiscountCents !== undefined && b.expectedDiscountCents !== promoQuote.discountCents) {
+      throw new AppError(409, 'OFFRE_MODIFIEE', 'La remise a changé. Vérifiez le nouveau total avant de confirmer.');
+    }
     const trialDays = plan.trialDays;
     const tz = b.merchant.country === 'TN' ? 'Africa/Tunis' : b.merchant.country === 'BE' ? 'Europe/Brussels' : 'Europe/Paris';
     const passwordHash = await hashPassword(b.account.password);
     const { user, merchant } = await this.prisma.$transaction(async (tx) => {
-      const user = await tx.user.create({ data: { email: b.account.email.trim(), normalizedEmail: email, firstName: b.account.firstName, lastName: b.account.lastName, phone: b.account.phone ?? null, passwordHash, passwordSetAt: new Date(), locale: 'fr' } });
+      const user = await tx.user.create({ data: { email: b.account.email.trim(), normalizedEmail: email, firstName: b.account.firstName, lastName: b.account.lastName, phone: b.account.phone ?? null, passwordHash, passwordSetAt: new Date(), locale: b.lang ?? 'fr' } });
       const merchant = await tx.merchant.create({ data: {
         slug, name: b.merchant.name, timezone: tz, country: b.merchant.country, city: b.merchant.city ?? null, category: b.merchant.category ?? null, phone: b.merchant.phone ?? null, contactEmail: b.account.email.trim(),
         offerText: '10 passages = 1 cadeau offert', termsText: 'Un tampon par passage avec achat. Le cadeau est remis sur présentation de la carte. Offre non cumulable, sans contrepartie monétaire.',
@@ -178,8 +200,9 @@ export class PublicController {
         program: { create: { threshold: 10, rewardLabel: 'Un cadeau offert', eligibilityText: 'Un passage avec achat' } },
         memberships: { create: { userId: user.id, role: 'MANAGER' } },
       } });
-      await this.billing.create(user.id, merchant.id, { planId: plan.id, status: 'TRIAL', trialDays }, tx);
-      await this.audit.log({ actorUserId: user.id, merchantId: merchant.id, action: 'merchant.self_signup', targetType: 'merchant', targetId: merchant.id, metadata: { planId: plan.id, trialDays } }, tx);
+      const sub = await this.billing.create(user.id, merchant.id, { planId: plan.id, status: 'TRIAL', trialDays, ...(promoQuote ? { discountCents: promoQuote.discountCents, discountNote: `Code ${promoQuote.code} (${promoQuote.months} mois)` } : {}) }, tx);
+      if (promoQuote) await this.promos.redeem(tx, await tx.promoCode.findUniqueOrThrow({ where: { id: promoQuote.promo.id } }), merchant.id, sub.id);
+      await this.audit.log({ actorUserId: user.id, merchantId: merchant.id, action: 'merchant.self_signup', targetType: 'merchant', targetId: merchant.id, metadata: { planId: plan.id, trialDays, ...(promoQuote ? { promo: promoQuote.code } : {}) } }, tx);
       return { user, merchant };
     });
     const s = await this.auth.openSession(user.id, 'PRO', merchant.id, req.headers['user-agent']);
@@ -187,10 +210,10 @@ export class PublicController {
     // Verification de l'adresse (necessaire pour activer le commerce).
     const token = randomToken(32);
     await this.prisma.passwordToken.create({ data: { userId: user.id, purpose: 'VERIFY', tokenHash: sha256(token), expiresAt: new Date(Date.now() + 2 * 86400_000) } });
+    const welcome = await this.tpl.content('WELCOME', b.lang ?? 'fr', { firstName: b.account.firstName, merchantName: merchant.name, trialDays });
     const mail = await this.mail.deliver(user.email, {
-      subject: 'Bienvenue sur Carte & Cadeaux', eyebrow: 'Inscription', title: `Bienvenue ${b.account.firstName} !`,
-      paragraphs: [`Votre espace ${merchant.name} est créé. Votre essai gratuit de ${trialDays} jours démarrera à l’ouverture de votre programme.`, 'Confirmez votre adresse e-mail pour pouvoir activer votre programme de fidélité.'],
-      cta: { label: 'Confirmer mon adresse', url: `${this.cfg.publicBaseUrl}/verifier-email?token=${token}` },
+      ...welcome, eyebrow: 'Inscription',
+      cta: { label: ({ fr: 'Confirmer mon adresse', en: 'Confirm my email', ar: 'تأكيد بريدي الإلكتروني' })[b.lang ?? 'fr'], url: `${this.cfg.publicBaseUrl}/verifier-email?token=${token}` },
     });
     return { csrfToken: s.csrfToken, merchantId: merchant.id, slug, trialDays, verificationEmailSent: mail.sent };
   }

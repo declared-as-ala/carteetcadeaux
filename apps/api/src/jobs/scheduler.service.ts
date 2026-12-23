@@ -3,6 +3,7 @@ import { AppConfig } from '../config';
 import { PrismaService } from '../prisma.service';
 import { BillingService } from '../billing/billing.service';
 import { MarketingService } from '../marketing/marketing.service';
+import { InactivityService } from '../marketing/inactivity.service';
 
 /**
  * Taches periodiques. Chaque tache prend un verrou consultatif PostgreSQL : plusieurs instances de l'API ne
@@ -20,12 +21,15 @@ export class SchedulerService implements OnApplicationBootstrap, OnModuleDestroy
     @Inject(PrismaService) private prisma: PrismaService,
     @Inject(BillingService) private billing: BillingService,
     @Inject(MarketingService) private mk: MarketingService,
+    @Inject(InactivityService) private inactivity: InactivityService,
   ) {}
 
   onApplicationBootstrap() {
     if (this.cfg.nodeEnv === 'test' || process.env.DISABLE_JOBS === 'true') return;
     this.every(60_000, 'campaigns', () => this.campaigns());
     this.every(10 * 60_000, 'automations', () => this.mk.runAutomations());
+    // Relance des clients inactifs : desactivee par defaut par commerce ; aucune execution sans option activee.
+    this.every(60 * 60_000, 'inactivity', () => this.inactivity.run());
     this.every(60 * 60_000, 'billing', async () => {
       const g = await this.prisma.platformSetting.findUnique({ where: { key: 'billing.graceDays' } });
       const grace = Number(g?.value);

@@ -9,8 +9,9 @@ import { MailService } from '../common/mail.service';
 import { PrismaService } from '../prisma.service';
 import { Access, CurrentCtx, Ctx } from '../auth/auth.guard';
 import { AppConfig } from '../config';
-import { Format, effectiveDesign, renderSupport } from '../design/design';
-import { currencyForCountry } from '../billing/billing.service';
+import { CustomFormat, Format, effectiveDesign, renderSupport } from '../design/design';
+import { currencyForCountry, money } from '../billing/billing.service';
+import { TemplatesService } from '../marketing/templates.service';
 import { sniffImage } from './admin.controller';
 import { idemKey } from './pro.controller';
 
@@ -21,7 +22,7 @@ import { idemKey } from './pro.controller';
 export const PRINT_CATALOG = [
   { code: 'poster', label: 'Affiche', formats: ['A4', 'A5', 'A6'], options: ['Papier mat', 'Papier brillant', 'Plastification'], exclusiveOptions: [['Papier mat', 'Papier brillant']] as string[][], visual: { A4: 'a4', A5: 'a5', A6: 'a6' } },
   { code: 'counter', label: 'Chevalet de comptoir', formats: ['100 × 140 mm', 'A5'], options: ['Recto', 'Recto verso'], exclusiveOptions: [['Recto', 'Recto verso']] as string[][], visual: { default: 'counter' } },
-  { code: 'sticker', label: 'Autocollant vitrine', formats: ['Rond 15 cm', 'Carré 20 cm'], options: ['Pose intérieure (lecture à travers la vitre)', 'Pose extérieure'], exclusiveOptions: [['Pose intérieure (lecture à travers la vitre)', 'Pose extérieure']] as string[][], visual: { default: 'square' } },
+  { code: 'sticker', label: 'Autocollant vitrine', custom: ['rect', 'round'] as readonly string[], formats: ['Rond 15 cm', 'Carré 20 cm'], options: ['Pose intérieure (lecture à travers la vitre)', 'Pose extérieure'], exclusiveOptions: [['Pose intérieure (lecture à travers la vitre)', 'Pose extérieure']] as string[][], visual: { default: 'square' } },
   { code: 'pvc', label: 'Cartes PVC', formats: ['85 × 54 mm'], options: ['Recto', 'Recto verso'], exclusiveOptions: [['Recto', 'Recto verso']] as string[][], visual: { default: 'a6' } },
   { code: 'plexi', label: 'Plaque en plexiglas', formats: ['A5', 'A4'], options: ['Support de comptoir', 'Fixation murale'], exclusiveOptions: [['Support de comptoir', 'Fixation murale']] as string[][], visual: { A4: 'a4', A5: 'a5' } },
   { code: 'nfc', label: 'Support NFC (lien d’inscription)', formats: ['Autocollant NFC', 'Présentoir NFC'], options: [], exclusiveOptions: [] as string[][], visual: { default: 'square' } },
@@ -47,6 +48,7 @@ export class PrintController {
     @Inject(PrismaService) private prisma: PrismaService,
     @Inject(AuditService) private audit: AuditService,
     @Inject(MailService) private mail: MailService,
+    @Inject(TemplatesService) private tpl: TemplatesService,
     @Inject('CONFIG') private cfg: AppConfig,
   ) {}
 
@@ -61,7 +63,7 @@ export class PrintController {
   }
   private view(o: Prisma.PrintOrderGetPayload<{ include: { proofs: true; events: true } }>, withData = false) {
     return {
-      id: o.id, reference: o.reference, product: o.product, productLabel: PRINT_CATALOG.find((p) => p.code === o.product)?.label ?? o.product, format: o.format,
+      id: o.id, reference: o.reference, dimensions: o.dimensions, product: o.product, productLabel: PRINT_CATALOG.find((p) => p.code === o.product)?.label ?? o.product, format: o.format,
       quantity: o.quantity, options: o.options, shippingCountry: o.shippingCountry, contact: o.contact, notes: o.notes, status: o.status,
       quote: o.quotedAt ? { amountCents: o.quoteAmountCents, shippingCents: o.quoteShippingCents, currency: o.quoteCurrency, note: o.quoteNote, quotedAt: o.quotedAt, decidedAt: o.quoteDecidedAt } : null,
       trackingRef: o.trackingRef, notifiedAt: o.notifiedAt, createdAt: o.createdAt, updatedAt: o.updatedAt,
@@ -90,17 +92,34 @@ export class PrintController {
 
   /** Apercu du visuel (design publie + QR reel d'inscription) avant la demande. */
   @Get('manager/print/preview') @Access('manager')
-  async preview(@CurrentCtx() ctx: Ctx, @Query('product') product: string, @Query('format') format: string | undefined, @Res() res: Response) {
+  async preview(@CurrentCtx() ctx: Ctx, @Query('product') product: string, @Query('format') format: string | undefined, @Query('shape') shape: string | undefined, @Query('w') w: string | undefined, @Query('h') h: string | undefined, @Query('d') d: string | undefined, @Query('unit') unit: string | undefined, @Res() res: Response) {
     const p = (await this.catalog()).find((x) => x.code === product);
     if (!p) throw new AppError(400, 'PRODUIT_INDISPONIBLE', 'Produit indisponible.');
-    const svg = await this.visual(ctx.merchantId!, p, format);
+    const dims = shape ? parse(z.object({ shape: z.enum(['rect', 'round']), width: z.coerce.number().positive().optional(), height: z.coerce.number().positive().optional(), diameter: z.coerce.number().positive().optional(), unit: z.enum(['mm', 'cm']) }), { shape, width: w, height: h, diameter: d, unit }) : undefined;
+    const svg = await this.visual(ctx.merchantId!, p, format, dims ? this.customFormat(p, dims).custom : undefined);
     res.set({ 'Content-Type': 'image/svg+xml; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; img-src data:; style-src 'unsafe-inline'", 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' }).send(svg);
   }
-  private async visual(merchantId: string, p: Product, format?: string) {
+  /** Dimensions saisies -> libelle, valeurs conservees (unite d'origine + mm), et format de maquette aux proportions reelles. */
+  private customFormat(p: Product, d: { shape: 'rect' | 'round'; width?: number; height?: number; diameter?: number; unit: 'mm' | 'cm' }) {
+    if (!('custom' in p)) throw new AppError(400, 'DIMENSIONS_INDISPONIBLES', 'Ce produit n’est pas proposé sur mesure.');
+    if (!(p.custom as readonly string[]).includes(d.shape)) throw new AppError(400, 'FORME_INDISPONIBLE', 'Cette forme n’est pas disponible pour ce produit.');
+    const k = d.unit === 'cm' ? 10 : 1, mm = (v?: number) => (v === undefined ? undefined : Math.round(v * k * 10) / 10);
+    const wMm = d.shape === 'round' ? mm(d.diameter) : mm(d.width), hMm = d.shape === 'round' ? mm(d.diameter) : mm(d.height);
+    if (!wMm || !hMm || wMm < 1 || hMm < 1) throw new AppError(400, 'DIMENSIONS_INVALIDES', d.shape === 'round' ? 'Indiquez le diamètre.' : 'Indiquez la largeur et la hauteur.');
+    if (wMm > 10000 || hMm > 10000) throw new AppError(400, 'DIMENSIONS_INVALIDES', 'Dimensions trop grandes : contactez Art Vision.');
+    const label = d.shape === 'round' ? `Sur mesure · Ø ${d.diameter} ${d.unit}` : `Sur mesure · ${d.width} × ${d.height} ${d.unit}`;
+    const dimensions = { shape: d.shape, unit: d.unit, ...(d.shape === 'round' ? { diameter: d.diameter } : { width: d.width, height: d.height }), widthMm: wMm, heightMm: hMm };
+    // Apercu : proportions reelles, bornees a 2,5:1 pour que le QR reste entier (l'apercu est alors indicatif).
+    const ratio = Math.min(2.5, Math.max(0.4, wMm / hMm));
+    const custom: CustomFormat = { w: Math.round(ratio >= 1 ? 1000 * ratio : 1000), h: Math.round(ratio >= 1 ? 1000 : 1000 / ratio), unit: 'mm', mw: wMm, mh: hMm, label: 'Sur mesure' };
+    return { custom, dimensions, label, indicative: wMm / hMm > 2.5 || wMm / hMm < 0.4 };
+  }
+
+  private async visual(merchantId: string, p: Product, format?: string, custom?: CustomFormat) {
     const m = await this.prisma.merchant.findUniqueOrThrow({ where: { id: merchantId }, include: { program: true } });
     const map = p.visual as Record<string, string>;
     const f = (format && map[format]) || map.default || 'a5';
-    return renderSupport(f as Format, {
+    return renderSupport(custom ?? (f as Format), {
       url: `${this.cfg.publicBaseUrl}/c/${m.slug}`, name: m.name, offer: m.offerText, reward: m.program!.rewardLabel, threshold: m.program!.threshold, design: effectiveDesign(m),
       logo: m.logoData && m.logoMime ? { mime: m.logoMime, b64: Buffer.from(m.logoData).toString('base64') } : null,
     });
@@ -112,6 +131,7 @@ export class PrintController {
     const k = idemKey(key);
     const b = parse(z.object({
       product: z.string().max(20), format: z.string().max(40).optional(), quantity: z.number().int().min(1).max(100000), options: z.array(z.string().max(80)).max(6).default([]),
+      dimensions: z.object({ shape: z.enum(['rect', 'round']), width: z.number().positive().max(100000).optional(), height: z.number().positive().max(100000).optional(), diameter: z.number().positive().max(100000).optional(), unit: z.enum(['mm', 'cm']) }).optional(),
       shippingCountry: z.enum(['TN', 'FR', 'BE']),
       contact: z.object({ name: z.string().trim().min(2).max(80), phone: z.string().trim().min(6).max(30), email: z.string().email().max(254), address: z.string().trim().min(3).max(200), city: z.string().trim().min(1).max(80), postalCode: z.string().trim().max(12).optional() }),
       notes: z.string().trim().max(1500).optional(),
@@ -120,17 +140,23 @@ export class PrintController {
     if (prev) return { ...this.view(prev), replayed: true };
     const p = (await this.catalog()).find((x) => x.code === b.product);
     if (!p) throw new AppError(400, 'PRODUIT_INDISPONIBLE', 'Ce produit n’est pas disponible actuellement.');
-    if (b.format && !(p.formats as readonly string[]).includes(b.format)) throw new AppError(400, 'FORMAT_INDISPONIBLE', 'Format indisponible pour ce produit.');
+    // Dimensions personnalisees : seulement pour les produits qui les proposent ; valeurs positives, unite conservee, conversion en mm verifiee.
+    let custom: CustomFormat | undefined;
+    let dimensions: Record<string, unknown> | undefined;
+    if (b.dimensions) {
+      const c = this.customFormat(p, b.dimensions);
+      custom = c.custom; dimensions = c.dimensions; b.format = c.label;
+    } else if (b.format && !(p.formats as readonly string[]).includes(b.format)) throw new AppError(400, 'FORMAT_INDISPONIBLE', 'Format indisponible pour ce produit.');
     if (p.exclusiveOptions.some((group) => b.options.filter((option) => group.includes(option)).length > 1)) {
       throw new AppError(400, 'OPTIONS_INCOMPATIBLES', 'Choisissez une seule option par groupe.');
     }
     if (b.options.some((o) => !(p.options as readonly string[]).includes(o))) throw new AppError(400, 'OPTION_INDISPONIBLE', 'Option indisponible pour ce produit.');
-    const visualSvg = await this.visual(ctx.merchantId!, p, b.format);
+    const visualSvg = await this.visual(ctx.merchantId!, p, b.format, custom);
     const reference = `AV-${new Date().toISOString().slice(2, 10).replace(/-/g, '')}-${String(randomInt(0, 1e6)).padStart(6, '0')}`;
     let order;
     try {
       order = await this.prisma.$transaction(async (tx) => {
-        const o = await tx.printOrder.create({ data: { reference, merchantId: ctx.merchantId!, createdById: ctx.user.id, product: p.code, format: b.format ?? null, quantity: b.quantity, options: b.options, shippingCountry: b.shippingCountry, contact: b.contact, notes: b.notes ?? null, visualSvg, idempotencyKey: k } });
+        const o = await tx.printOrder.create({ data: { reference, merchantId: ctx.merchantId!, createdById: ctx.user.id, product: p.code, format: b.format ?? null, quantity: b.quantity, options: b.options, shippingCountry: b.shippingCountry, contact: b.contact, notes: b.notes ?? null, visualSvg, idempotencyKey: k, ...(dimensions ? { dimensions: dimensions as Prisma.InputJsonValue } : {}) } });
         await this.event(tx, o.id, ctx.user.id, 'requested', 'Demande de devis envoyée.');
         await this.audit.log({ actorUserId: ctx.user.id, merchantId: ctx.merchantId, action: 'print.requested', targetType: 'print_order', targetId: o.id, metadata: { product: p.code, quantity: b.quantity } }, tx);
         return o;
@@ -147,13 +173,33 @@ export class PrintController {
     let notified = false;
     if (to) {
       const r = await this.mail.deliver(to, { subject: `[Impression ${reference}] ${ctx.merchant!.name}`, eyebrow: 'Demande de devis', title: `${p.label} · ${b.format ?? ''} × ${b.quantity}`,
-        paragraphs: [`Commerce : ${ctx.merchant!.name}`, `Livraison : ${b.shippingCountry}`, ...(b.notes ? [`Consigne : ${b.notes}`] : [])],
+        paragraphs: [`Commerce : ${ctx.merchant!.name}`, `Livraison : ${b.shippingCountry}`, ...(dimensions ? [`Format sur mesure : ${b.format}`] : []), ...(b.notes ? [`Consigne : ${b.notes}`] : [])],
         cta: { label: 'Ouvrir la demande', url: `${this.cfg.publicBaseUrl}/admin/impressions/${order.id}` } });
       notified = r.sent;
       if (notified) await this.prisma.printOrder.update({ where: { id: order.id }, data: { notifiedAt: new Date() } });
     }
     const full = await this.prisma.printOrder.findUniqueOrThrow({ where: { id: order.id }, include: { proofs: true, events: true } });
     return { ...this.view(full), notificationPending: !notified };
+  }
+
+  /**
+   * Renvoi EXPLICITE de la notification d'une demande restee sans envoi (destinataire absent ou echec), apres correction du reglage.
+   * Ne cree aucune demande : la meme demande est notifiee, une seule fois, et marquee comme telle seulement si l'envoi est confirme.
+   */
+  @Post('admin/print/orders/:id/resend-notification') @Access('admin') @HttpCode(200)
+  async resend(@CurrentCtx() ctx: Ctx, @Param('id', ParseUUIDPipe) id: string) {
+    const o = await this.prisma.printOrder.findUnique({ where: { id }, include: { merchant: { select: { name: true } } } });
+    if (!o) throw new AppError(404, 'DEMANDE_INCONNUE', 'Demande introuvable.');
+    if (o.notifiedAt) return { sent: true, alreadyNotified: true };
+    const to = await this.notifyTo();
+    if (!to) throw new AppError(409, 'DESTINATAIRE_MANQUANT', 'Aucun destinataire des demandes de devis n’est renseigné : complétez-le dans les paramètres, puis renvoyez.');
+    const label = PRINT_CATALOG.find((x) => x.code === o.product)?.label ?? o.product;
+    const r = await this.mail.deliver(to, { subject: `[Impression ${o.reference}] ${o.merchant.name}`, eyebrow: 'Demande de devis', title: `${label} · ${o.format ?? ''} × ${o.quantity}`,
+      paragraphs: [`Commerce : ${o.merchant.name}`, `Livraison : ${o.shippingCountry}`, ...(o.notes ? [`Consigne : ${o.notes}`] : [])],
+      cta: { label: 'Ouvrir la demande', url: `${this.cfg.publicBaseUrl}/admin/impressions/${o.id}` } });
+    if (r.sent) await this.prisma.printOrder.update({ where: { id }, data: { notifiedAt: new Date() } });
+    await this.audit.log({ actorUserId: ctx.user.id, merchantId: o.merchantId, action: 'print.notification_resent', targetType: 'print_order', targetId: id, metadata: { sent: r.sent } });
+    return { sent: r.sent, simulated: r.transport === 'dev' };
   }
 
   @Get('manager/print/orders') @Access('manager')
@@ -236,7 +282,7 @@ export class PrintController {
   @Post('admin/print/orders/:id/quote') @Access('admin') @HttpCode(200)
   async quote(@CurrentCtx() ctx: Ctx, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     const b = parse(z.object({ amountCents: z.number().int().min(0).max(1e9), shippingCents: z.number().int().min(0).max(1e8), note: z.string().trim().max(1500).optional() }), body);
-    const o = await this.prisma.printOrder.findUnique({ where: { id }, include: { merchant: { select: { country: true, name: true, memberships: { where: { role: 'MANAGER', status: 'ACTIVE' }, select: { user: { select: { email: true } } } } } } } });
+    const o = await this.prisma.printOrder.findUnique({ where: { id }, include: { merchant: { select: { country: true, name: true, memberships: { where: { role: 'MANAGER', status: 'ACTIVE' }, select: { user: { select: { email: true, locale: true } } } } } } } });
     if (!o) throw new AppError(404, 'COMMANDE_INCONNUE', 'Demande introuvable.');
     const currency = currencyForCountry(o.merchant.country);
     await this.prisma.$transaction(async (tx) => {
@@ -245,7 +291,7 @@ export class PrintController {
       await this.event(tx, id, ctx.user.id, 'quoted', b.note ?? null, true);
       await this.audit.log({ actorUserId: ctx.user.id, merchantId: o.merchantId, action: 'print.quoted', targetType: 'print_order', targetId: id, metadata: { amountCents: b.amountCents, shippingCents: b.shippingCents, currency } }, tx);
     });
-    for (const m of o.merchant.memberships) await this.mail.deliver(m.user.email, { subject: `Votre devis d’impression ${o.reference}`, eyebrow: 'Art Vision', title: 'Votre devis est disponible', paragraphs: ['Consultez le devis (livraison comprise) et acceptez-le ou refusez-le depuis votre espace. L’impression est facturée séparément de l’abonnement.'], cta: { label: 'Voir le devis', url: `${this.cfg.publicBaseUrl}/pro/commandes/${id}` } });
+    for (const m of o.merchant.memberships) await this.mail.deliver(m.user.email, { ...(await this.tpl.content('QUOTE_NOTICE', m.user.locale, { merchantName: o.merchant.name, reference: o.reference, amount: money(b.amountCents + b.shippingCents, currency) })), eyebrow: 'Art Vision', cta: { label: 'Voir le devis', url: `${this.cfg.publicBaseUrl}/pro/commandes/${id}` } });
     return { ok: true, currency };
   }
 

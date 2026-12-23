@@ -5,6 +5,7 @@ import { AuditService } from '../common/audit.service';
 import { MailService } from '../common/mail.service';
 import { PrismaService } from '../prisma.service';
 import { AppConfig } from '../config';
+import { TemplatesService } from '../marketing/templates.service';
 
 type Tx = Prisma.TransactionClient;
 
@@ -23,6 +24,10 @@ export const SUB_TRANSITIONS: Record<SubStatus, SubStatus[]> = {
 export const LEGACY: Record<SubStatus, SubscriptionStatus> = {
   PREPARATION: 'NONE', TRIAL: 'TRIAL', ACTIVE: 'ACTIVE', PENDING_PAYMENT: 'PAST_DUE', EXPIRED: 'PAST_DUE', SUSPENDED: 'PAST_DUE', CANCELLED: 'CANCELLED',
 };
+
+/** Prix net du mois dont la periode commence a `at` : la remise promotionnelle s'arrete a `discountEndsAt` (null = sans limite). */
+export const netCents = (s: { priceCents: number; discountCents: number; discountEndsAt?: Date | null }, at: Date = new Date()) =>
+  Math.max(0, s.priceCents - (s.discountEndsAt && at >= s.discountEndsAt ? 0 : s.discountCents));
 
 export const addPeriod = (d: Date, interval: BillingInterval) => {
   const x = new Date(d);
@@ -51,6 +56,7 @@ export class BillingService {
     @Inject(AuditService) private audit: AuditService,
     @Inject(MailService) private mail: MailService,
     @Inject('CONFIG') private cfg: AppConfig,
+    @Inject(TemplatesService) private tpl: TemplatesService,
   ) {}
 
   /** Abonnement courant d'un commerce (le plus recent non resilie, sinon le plus recent). */
@@ -125,7 +131,13 @@ export class BillingService {
     const now = new Date();
     const days = s.trialDays || (await defaultTrialDays(tx));
     const end = new Date(now.getTime() + days * 86400_000);
-    await tx.subscription.update({ where: { id: s.id }, data: { trialDays: days, trialEndsAt: end, renewAt: end, startAt: s.startAt ?? now, reminderSentAt: null } });
+    // Remise promotionnelle : sa duree (en mensualites) court a partir de la fin de l'essai.
+    let discountEndsAt: Date | null | undefined;
+    if (s.promoCodeId && s.discountCents > 0) {
+      const promo = await tx.promoCode.findUnique({ where: { id: s.promoCodeId }, select: { months: true } });
+      if (promo) { discountEndsAt = new Date(end); discountEndsAt.setUTCMonth(discountEndsAt.getUTCMonth() + promo.months); }
+    }
+    await tx.subscription.update({ where: { id: s.id }, data: { trialDays: days, trialEndsAt: end, renewAt: end, startAt: s.startAt ?? now, reminderSentAt: null, ...(discountEndsAt ? { discountEndsAt } : {}) } });
     await tx.subscriptionEvent.create({ data: { subscriptionId: s.id, actorUserId: actorId, kind: 'trial_started', metadata: { endsAt: end.toISOString(), days } } });
     return end;
   }
@@ -143,7 +155,7 @@ export class BillingService {
       await t.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"invoice-number"}))`;
       const s = await t.subscription.findUniqueOrThrow({ where: { id: subscriptionId }, include: { plan: true } });
       const start = s.endAt && s.endAt > new Date() ? s.endAt : new Date();
-      const amount = Math.max(0, s.priceCents - s.discountCents);
+      const amount = netCents(s, start);
       const inv = await t.invoice.create({ data: {
         number: await this.nextInvoiceNumber(t), subscriptionId: s.id, merchantId: s.merchantId, amountCents: amount, currency: s.currency,
         periodStart: start, periodEnd: addPeriod(start, s.interval), dueAt: new Date(Date.now() + 15 * 86400_000),
@@ -211,16 +223,18 @@ export class BillingService {
         { status: 'TRIAL', trialEndsAt: { gt: now, lt: new Date(now.getTime() + 24 * 3600_000) } },
         { status: 'ACTIVE', renewAt: { gt: now, lt: new Date(now.getTime() + 7 * 86400_000) } },
       ] },
-      include: { merchant: { select: { name: true, timezone: true, memberships: { where: { role: 'MANAGER', status: 'ACTIVE' }, select: { user: { select: { email: true } } } } } } },
+      include: { merchant: { select: { name: true, timezone: true, memberships: { where: { role: 'MANAGER', status: 'ACTIVE' }, select: { user: { select: { email: true, locale: true } } } } } } },
     });
     for (const s of soon) {
       const claimed = await this.prisma.subscription.updateMany({ where: { id: s.id, reminderSentAt: null }, data: { reminderSentAt: now } });
       if (claimed.count !== 1) continue;
       for (const m of s.merchant.memberships) {
+        const tplContent = s.status === 'TRIAL' ? await this.tpl.content('TRIAL_REMINDER', m.user.locale, { merchantName: s.merchant.name, endDate: fmtEnd(s.trialEndsAt ?? s.renewAt!, s.merchant.timezone), amount: money(netCents(s, s.trialEndsAt ?? s.renewAt!), s.currency) }) : null;
         await this.mail.deliver(m.user.email, {
           subject: `${s.status === 'TRIAL' ? 'Votre essai' : 'Votre abonnement'} arrive à échéance`, eyebrow: 'Abonnement',
           title: s.status === 'TRIAL' ? 'Votre période d’essai se termine bientôt' : 'Votre abonnement arrive à échéance',
-          paragraphs: [s.status === 'TRIAL' ? `L’essai gratuit de ${s.merchant.name} se termine le ${fmtEnd(s.trialEndsAt ?? s.renewAt!, s.merchant.timezone)}. Pour continuer, réglez l’abonnement mensuel (${money(Math.max(0, s.priceCents - s.discountCents), s.currency)}) par virement ou autre moyen convenu avec l’équipe.` : `L’abonnement Carte & Cadeaux de ${s.merchant.name} arrive à échéance le ${fmtEnd(s.renewAt!, s.merchant.timezone)}.`, 'Vos cartes, clients et cadeaux sont conservés dans tous les cas.'],
+          ...(tplContent ?? {}),
+          paragraphs: tplContent?.paragraphs ?? [s.status === 'TRIAL' ? `L’essai gratuit de ${s.merchant.name} se termine le ${fmtEnd(s.trialEndsAt ?? s.renewAt!, s.merchant.timezone)}. Pour continuer, réglez l’abonnement mensuel (${money(netCents(s, s.trialEndsAt ?? s.renewAt!), s.currency)}) par virement ou autre moyen convenu avec l’équipe.` : `L’abonnement Carte & Cadeaux de ${s.merchant.name} arrive à échéance le ${fmtEnd(s.renewAt!, s.merchant.timezone)}.`, 'Vos cartes, clients et cadeaux sont conservés dans tous les cas.'],
           facts: [['Commerce', s.merchant.name], ['Fin', fmtEnd((s.status === 'TRIAL' ? s.trialEndsAt : s.renewAt) ?? s.renewAt!, s.merchant.timezone)]],
           cta: { label: 'Ouvrir mon espace', url: `${this.cfg.publicBaseUrl}/pro/abonnement` },
           footnote: 'Message de service lié à votre abonnement.',

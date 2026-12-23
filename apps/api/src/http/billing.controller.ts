@@ -7,7 +7,7 @@ import { AuditService } from '../common/audit.service';
 import { esc } from '../common/mail-templates';
 import { PrismaService } from '../prisma.service';
 import { Access, CurrentCtx, Ctx } from '../auth/auth.guard';
-import { BillingService, money } from '../billing/billing.service';
+import { BillingService, money, netCents } from '../billing/billing.service';
 import { csvCell } from './manager.controller';
 
 const cur = z.enum(['EUR', 'TND']);
@@ -233,7 +233,7 @@ export class BillingController {
     if (!s) return { subscription: null, invoices: [] };
     const invoices = await this.prisma.invoice.findMany({ where: { merchantId: ctx.merchantId! }, orderBy: { issuedAt: 'desc' }, take: 50, select: { id: true, number: true, amountCents: true, currency: true, issuedAt: true, dueAt: true, status: true, label: true } });
     const m = await this.prisma.merchant.findUniqueOrThrow({ where: { id: ctx.merchantId! }, select: { timezone: true, status: true } });
-    const net = Math.max(0, s.priceCents - s.discountCents);
+    const net = netCents(s, s.status === 'TRIAL' && s.trialEndsAt ? s.trialEndsAt : new Date());
     // Montant du aujourd hui : 0 pendant l essai (un essai n est pas une recette) ; prix net si un paiement est attendu.
     const dueTodayCents = ['PENDING_PAYMENT', 'EXPIRED'].includes(s.status) ? net : 0;
     return { subscription: { status: s.status, interval: s.interval, priceCents: s.priceCents, discountCents: s.discountCents, currency: s.currency, trialEndsAt: s.trialEndsAt, trialDays: s.trialDays, trialPending: s.status === 'TRIAL' && !s.trialEndsAt, dueTodayCents, nextDueAt: s.status === 'TRIAL' ? s.trialEndsAt : s.renewAt, timezone: m.timezone, merchantStatus: m.status, startAt: s.startAt, endAt: s.endAt, renewAt: s.renewAt, plan: s.plan ? { name: s.plan.name, features: s.plan.features } : null }, invoices };

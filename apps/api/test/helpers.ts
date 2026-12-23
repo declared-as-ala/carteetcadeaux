@@ -23,7 +23,7 @@ export async function resetDb() {
   // TRUNCATE contourne les triggers de ligne (journal immuable) : reserve aux tests.
   await prisma.$executeRawUnsafe(`TRUNCATE rewards, loyalty_operations, idempotency_requests, loyalty_cards, merchant_memberships, invitations,
     loyalty_programs, merchants, sessions, password_tokens, realtime_outbox, rate_limit_events, audit_logs, users,
-    plans, platform_settings, contact_messages, data_requests RESTART IDENTITY CASCADE`);
+    plans, platform_settings, contact_messages, data_requests, email_templates, inactivity_reminders, inactivity_deliveries, promo_redemptions, promo_codes, legal_documents RESTART IDENTITY CASCADE`);
   mail.captured.length = 0;
 }
 

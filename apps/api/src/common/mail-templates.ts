@@ -18,12 +18,14 @@ export interface MailContent {
   footnote?: string;
   /** Couleur principale (marketing d'un commerce) ; par defaut la charte Carte & Cadeaux. */
   brandColor?: string;
+  /** Langue du message (l'arabe s'affiche de droite a gauche). */
+  lang?: 'fr' | 'en' | 'ar';
 }
 
 export function renderMail(c: MailContent, baseUrl: string): { subject: string; text: string; html: string } {
   const brand = /^#[0-9a-fA-F]{6}$/.test(c.brandColor ?? '') ? c.brandColor! : '#0B5743';
   const font = "font-family:'Noto Sans',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
-  const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(c.subject)}</title></head>
+  const html = `<!doctype html><html lang="${c.lang ?? 'fr'}"${c.lang === 'ar' ? ' dir="rtl"' : ''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(c.subject)}</title></head>
 <body style="margin:0;padding:0;background:#FAF5E9;${font}">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#FAF5E9;padding:28px 12px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px">

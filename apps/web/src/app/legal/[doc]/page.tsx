@@ -17,13 +17,16 @@ export async function generateMetadata({ params }: { params: Promise<{ doc: stri
 export default async function Legal({ params }: { params: Promise<{ doc: string }> }) {
   const { doc } = await params;
   if (!(doc in DOCS)) notFound();
-  const { t } = await getDict();
-  const site = await publicGet<PublicSite>('/v1/public/site', 120);
-  const body = doc === 'cgu' ? site?.legal.cgu : site?.legal.mentions;
+  const { t, lang } = await getDict();
+  const pub = await publicGet<{ published: boolean; content?: string; version?: number; publishedAt?: string }>(`/v1/public/legal/${doc}?lang=${lang}`, 30);
+  const site = pub?.published ? null : await publicGet<PublicSite>('/v1/public/site', 120);
+  const body = pub?.published ? pub.content : doc === 'cgu' ? site?.legal.cgu : site?.legal.mentions;
   return (
     <SiteShell narrow>
       <h1 className="text-3xl font-extrabold text-brand">{doc === 'cgu' ? t.footer.cgu : t.footer.mentions}</h1>
-      <Notice tone="info" className="mt-4" live={false}>{t.legal.draft}</Notice>
+      {pub?.published
+        ? <p className="mt-2 text-sm text-muted">Version {pub.version} · {pub.publishedAt ? new Intl.DateTimeFormat(lang === 'ar' ? 'ar-TN' : lang === 'en' ? 'en-GB' : 'fr-FR', { dateStyle: 'long' }).format(new Date(pub.publishedAt)) : ''}</p>
+        : <Notice tone="info" className="mt-4" live={false}>{t.legal.draft}</Notice>}
       <article className="panel mt-5 whitespace-pre-line leading-relaxed text-ink">{body || t.legal.missing}</article>
     </SiteShell>
   );

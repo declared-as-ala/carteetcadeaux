@@ -205,7 +205,7 @@ describe('Phases 5 et 6 — statistiques et marketing', () => {
     const { card } = await joinCard('stat@c.test', w.A.slug);
     for (let i = 0; i < 3; i++) await buy(w.staffA, card.id).expect(200);
     const s = await api(w.managerA, 'get', '/v1/manager/insights/summary').expect(200);
-    expect(s.body.stamps).toBe(3); expect(s.body.activeClients).toBe(1); expect(s.body.regularClients).toBe(1); expect(s.body.returnRate).toBe(100);
+    expect(s.body.stamps).toBe(3); expect(s.body.activeClients).toBe(1); expect(s.body.regularClients).toBe(1); expect(s.body.returnRate).toBe(0); expect(s.body.multiPurchaseRate).toBe(100); // V4 : trois achats le même jour = un seul jour de visite
     expect(s.body.definitions.returnRate).toBeTruthy();
     expect((await api(w.managerB, 'get', '/v1/manager/insights/summary')).body.stamps).toBe(0);
     const ch = await api(w.managerA, 'get', '/v1/manager/insights/charts').expect(200);

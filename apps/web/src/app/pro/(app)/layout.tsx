@@ -1,5 +1,5 @@
 'use client';
-import { Package, BarChart3, ClipboardList, CreditCard, History, LifeBuoy, Megaphone, Palette, Printer, Rocket, ScanLine, Settings, UserCog, Users } from 'lucide-react';
+import { BellRing, Package, BarChart3, ClipboardList, CreditCard, History, LifeBuoy, Megaphone, Palette, Printer, Rocket, ScanLine, Settings, UserCog, Users } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -37,6 +37,7 @@ export default function ProLayout({ children }: { children: React.ReactNode }) {
       { href: '/pro/commandes', label: 'Mes commandes', icon: <Package className={ic} />, primary: false },
       { href: '/pro/operations', label: 'Opérations', icon: <ClipboardList className={ic} /> },
       { href: '/pro/marketing', label: 'Marketing', icon: <Megaphone className={ic} />, primary: false },
+      { href: '/pro/relance', label: 'Relance inactifs', icon: <BellRing className={ic} />, primary: false },
       { href: '/pro/equipe', label: 'Équipe', icon: <UserCog className={ic} />, primary: false },
       { href: '/pro/abonnement', label: 'Abonnement', icon: <CreditCard className={ic} />, primary: false },
     ] : []),

@@ -7,7 +7,7 @@ import { ApiError, api, fmtDate, newKey } from '@/lib/api';
 import { PrintBadge, PrintOrder } from '@/components/PrintBits';
 import { Dialog, EmptyState, Loading, Notice, PageHeader, Skeleton, Spinner, cx } from '@/components/ui';
 
-interface Catalog { products: { code: string; label: string; formats: string[]; options: string[]; exclusiveOptions: string[][] }[]; currency: string; defaults: Record<string, string | null>; signupUrl: string }
+interface Catalog { products: { code: string; label: string; formats: string[]; options: string[]; exclusiveOptions: string[][]; custom?: ('rect' | 'round')[] }[]; currency: string; defaults: Record<string, string | null>; signupUrl: string }
 
 /** Mes commandes Art Vision : demande de devis (jamais une commande ferme), suivi, devis, BAT. */
 function Inner() {
@@ -18,6 +18,7 @@ function Inner() {
   const [open, setOpen] = useState(q.get('nouveau') === '1');
   const [step, setStep] = useState(0);
   const [f, setF] = useState({ product: '', format: '', quantity: 50, options: [] as string[], shippingCountry: 'FR', name: '', phone: '', email: '', address: '', city: '', postalCode: '', notes: '' });
+  const [dims, setDims] = useState({ shape: 'rect' as 'rect' | 'round', width: '', height: '', diameter: '', unit: 'cm' as 'mm' | 'cm' });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const key = useRef(newKey());
@@ -30,11 +31,19 @@ function Inner() {
     }).catch(() => undefined);
   }, [q]);
   const prod = cat?.products.find((p) => p.code === f.product);
+  const CUSTOM = 'Sur mesure';
+  const isCustom = f.format === CUSTOM && !!prod?.custom;
+  const num = (v: string) => Number(v.replace(',', '.'));
+  // Valeurs positives obligatoires (le serveur revalide, avec la conversion cm -> mm).
+  const dimsOk = !isCustom || (dims.shape === 'round' ? num(dims.diameter) > 0 : num(dims.width) > 0 && num(dims.height) > 0);
+  const dimsBody = isCustom ? { shape: dims.shape, unit: dims.unit, ...(dims.shape === 'round' ? { diameter: num(dims.diameter) } : { width: num(dims.width), height: num(dims.height) }) } : undefined;
+  const dimsLabel = isCustom && dimsOk ? (dims.shape === 'round' ? `Sur mesure · Ø ${num(dims.diameter)} ${dims.unit}` : `Sur mesure · ${num(dims.width)} × ${num(dims.height)} ${dims.unit}`) : f.format;
+  const previewQs = isCustom && dimsOk ? `&shape=${dims.shape}&unit=${dims.unit}${dims.shape === 'round' ? `&d=${num(dims.diameter)}` : `&w=${num(dims.width)}&h=${num(dims.height)}`}` : '';
   async function submit() {
     setBusy(true); setErr(null);
     try {
       const r = await api<PrintOrder & { notificationPending?: boolean }>('/v1/manager/print/orders', { method: 'POST', idem: key.current, body: {
-        product: f.product, format: f.format || undefined, quantity: f.quantity, options: f.options, shippingCountry: f.shippingCountry, notes: f.notes || undefined,
+        product: f.product, format: isCustom ? undefined : f.format || undefined, ...(dimsBody ? { dimensions: dimsBody } : {}), quantity: f.quantity, options: f.options, shippingCountry: f.shippingCountry, notes: f.notes || undefined,
         contact: { name: f.name, phone: f.phone, email: f.email, address: f.address, city: f.city, postalCode: f.postalCode || undefined } } });
       key.current = newKey();
       router.push(`/pro/commandes/${r.id}`);
@@ -58,8 +67,19 @@ function Inner() {
             <ol className="grid grid-cols-3 gap-2 text-xs font-bold">{['Produit', 'Coordonnées', 'Récapitulatif'].map((l, i) => <li key={l} className={cx('rounded-lg px-2 py-1.5 text-center', step === i ? 'bg-brand text-white' : 'bg-paper text-muted')}>{i + 1}. {l}</li>)}</ol>
             {step === 0 && (
               <div className="grid gap-3 sm:grid-cols-2">
-                <div className="sm:col-span-2"><label className="label" htmlFor="pp">Produit</label><select id="pp" className="field" value={f.product} onChange={(e) => { const p = cat.products.find((x) => x.code === e.target.value); setF({ ...f, product: e.target.value, format: p?.formats[0] ?? '', options: [] }); }}>{cat.products.map((p) => <option key={p.code} value={p.code}>{p.label}</option>)}</select></div>
-                <div><label className="label" htmlFor="pf">Format</label><select id="pf" className="field" value={f.format} onChange={set('format')}>{prod?.formats.map((x) => <option key={x}>{x}</option>)}</select></div>
+                <div className="sm:col-span-2"><label className="label" htmlFor="pp">Produit</label><select id="pp" className="field" value={f.product} onChange={(e) => { const p = cat.products.find((x) => x.code === e.target.value); setF({ ...f, product: e.target.value, format: p?.formats[0] ?? '', options: [] }); setDims({ shape: 'rect', width: '', height: '', diameter: '', unit: 'cm' }); }}>{cat.products.map((p) => <option key={p.code} value={p.code}>{p.label}</option>)}</select></div>
+                <div><label className="label" htmlFor="pf">Format</label><select id="pf" className="field" value={f.format} onChange={(e) => { const next = e.target.value; setF({ ...f, format: next, options: f.options.filter((o) => prod?.options.includes(o)) }); if (next !== CUSTOM) setDims((d) => ({ ...d, width: '', height: '', diameter: '' })); }}>{prod?.formats.map((x) => <option key={x}>{x}</option>)}{prod?.custom && <option value={CUSTOM}>Dimensions personnalisées</option>}</select></div>
+                {isCustom && (
+                  <fieldset className="grid gap-3 rounded-2xl bg-paper p-3 sm:col-span-2 sm:grid-cols-4"><legend className="label px-1">Dimensions personnalisées</legend>
+                    <div><label className="label" htmlFor="ds">Forme</label><select id="ds" className="field" value={dims.shape} onChange={(e) => setDims({ ...dims, shape: e.target.value as 'rect' | 'round' })}>{prod!.custom!.includes('rect') && <option value="rect">Rectangle / carré</option>}{prod!.custom!.includes('round') && <option value="round">Rond</option>}</select></div>
+                    {dims.shape === 'round'
+                      ? <div><label className="label" htmlFor="dd">Diamètre</label><input id="dd" inputMode="decimal" className="field" value={dims.diameter} onChange={(e) => setDims({ ...dims, diameter: e.target.value })} /></div>
+                      : <><div><label className="label" htmlFor="dw">Largeur</label><input id="dw" inputMode="decimal" className="field" value={dims.width} onChange={(e) => setDims({ ...dims, width: e.target.value })} /></div>
+                        <div><label className="label" htmlFor="dh">Hauteur</label><input id="dh" inputMode="decimal" className="field" value={dims.height} onChange={(e) => setDims({ ...dims, height: e.target.value })} /></div></>}
+                    <div><label className="label" htmlFor="du">Unité</label><select id="du" className="field" value={dims.unit} onChange={(e) => setDims({ ...dims, unit: e.target.value as 'mm' | 'cm' })}><option value="cm">cm</option><option value="mm">mm</option></select></div>
+                    <p className="hint sm:col-span-4">Sans tarif ni limite de fabrication validés pour le sur-mesure : le prix est « sur devis » et la faisabilité est confirmée par Art Vision dans le devis.</p>
+                  </fieldset>
+                )}
                 <div><label className="label" htmlFor="pq">Quantité</label><input id="pq" type="number" min={1} className="field" value={f.quantity} onChange={set('quantity')} /></div>
                 {prod && prod.options.length > 0 && <fieldset className="sm:col-span-2"><legend className="label">Options</legend>
                   {prod.exclusiveOptions.map((group) => (
@@ -73,7 +93,7 @@ function Inner() {
                     </select>
                   ))}<div className="flex flex-wrap gap-2">{prod.options.filter((o) => !prod.exclusiveOptions.some((g) => g.includes(o))).map((o) => <label key={o} className="flex min-h-[44px] items-center gap-2 rounded-xl bg-paper px-3 text-sm"><input type="checkbox" className="h-5 w-5 accent-[var(--brand)]" checked={f.options.includes(o)} onChange={(e) => setF({ ...f, options: e.target.checked ? [...f.options, o] : f.options.filter((x) => x !== o) })} />{o}</label>)}</div></fieldset>}
                 <div className="sm:col-span-2"><p className="label">Aperçu du visuel (votre design publié et votre QR d’inscription)</p>
-                  <div className="grid h-72 place-items-center rounded-2xl bg-paper p-3">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={`/api/v1/manager/print/preview?product=${f.product}&format=${encodeURIComponent(f.format)}`} alt="Aperçu du support" className="max-h-full max-w-full rounded-md shadow-card" /></div>
+                  <div className="grid h-72 place-items-center rounded-2xl bg-paper p-3">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={`/api/v1/manager/print/preview?product=${f.product}&format=${encodeURIComponent(isCustom ? '' : f.format)}${previewQs}`} alt="Aperçu du support" className="max-h-full max-w-full rounded-md shadow-card" /></div>
                   <p className="hint">Support entier, sans recadrage. Le QR renvoie vers {cat.signupUrl}. Pour corriger le visuel, modifiez « Ma carte » ou votre logo, ou ajoutez une consigne.</p></div>
                 <div className="sm:col-span-2"><label className="label" htmlFor="pn">Consigne pour Art Vision (facultatif)</label><textarea id="pn" className="field !min-h-[80px] py-2" maxLength={1500} value={f.notes} onChange={set('notes')} /></div>
               </div>
@@ -91,15 +111,16 @@ function Inner() {
             )}
             {step === 2 && (
               <div className="rounded-2xl bg-paper p-4 text-sm">
-                <p><strong>{prod?.label}</strong>{f.format ? ` · ${f.format}` : ''} × {f.quantity}{f.options.length ? ` · ${f.options.join(', ')}` : ''}</p>
+                <p><strong>{prod?.label}</strong>{dimsLabel ? ` · ${dimsLabel}` : ''} × {f.quantity}{f.options.length ? ` · ${f.options.join(', ')}` : ''}</p>
                 <p className="mt-1">Livraison : {[f.name, f.address, f.postalCode, f.city, f.shippingCountry].filter(Boolean).join(', ')}</p>
-                <p className="mt-2 text-muted">Vous recevrez un devis (livraison comprise, devise {cat.currency}). Vous pourrez ensuite l’accepter, puis valider le bon à tirer avant toute impression. L’impression est facturée séparément de l’abonnement.</p>
+                <p className="mt-2 font-semibold">Prix : sur devis</p>
+                <p className="mt-1 text-muted">Vous recevrez un devis (livraison comprise, devise {cat.currency}). Vous pourrez ensuite l’accepter, puis valider le bon à tirer avant toute impression. L’impression est facturée séparément de l’abonnement.</p>
               </div>
             )}
             {err && <Notice tone="danger">{err}</Notice>}
             <div className="flex flex-wrap justify-between gap-2">
               {step > 0 ? <button className="btn btn-ghost" onClick={() => setStep(step - 1)}>Retour</button> : <span />}
-              {step < 2 ? <button className="btn btn-primary" disabled={step === 1 && (!f.name || !f.phone || !f.email || !f.address || !f.city) || !f.product || f.quantity < 1} onClick={() => setStep(step + 1)}>Continuer</button>
+              {step < 2 ? <button className="btn btn-primary" disabled={step === 1 && (!f.name || !f.phone || !f.email || !f.address || !f.city) || !f.product || f.quantity < 1 || !dimsOk} onClick={() => setStep(step + 1)}>Continuer</button>
                 : <button className="btn btn-accent" disabled={busy} onClick={submit}>{busy ? <Spinner /> : null}Demander un devis</button>}
             </div>
           </div>

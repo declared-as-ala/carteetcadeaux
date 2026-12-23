@@ -61,6 +61,8 @@ export const FORMATS = {
   story: { w: 1080, h: 1920, unit: 'px', mw: 1080, mh: 1920, label: 'Story verticale' },
 } as const;
 export type Format = keyof typeof FORMATS;
+/** Format sur mesure (dimensions saisies par le commerce) : proportions respectees, bornees pour que le QR reste entier. */
+export interface CustomFormat { w: number; h: number; unit: 'mm'; mw: number; mh: number; label: string }
 
 const FONT_FAMILY: Record<string, string> = {
   'noto-sans': "'Noto Sans', Arial, sans-serif", poppins: "Poppins, 'Noto Sans', Arial, sans-serif", montserrat: "Montserrat, Arial, sans-serif",
@@ -82,8 +84,8 @@ function wrap(text: string, max: number, lines = 3) {
  * Support imprimable/partageable en SVG vectoriel avec un VRAI QR code (URL stable du commerce), zone de silence de 4
  * modules, correction d'erreur Q, QR toujours noir sur fond blanc (contraste maximal, independant des couleurs choisies).
  */
-export async function renderSupport(format: Format, o: { url: string; name: string; offer: string; reward: string; threshold: number; design: CardDesign; logo?: { mime: string; b64: string } | null; title?: string; subtitle?: string }) {
-  const f = FORMATS[format];
+export async function renderSupport(format: Format | CustomFormat, o: { url: string; name: string; offer: string; reward: string; threshold: number; design: CardDesign; logo?: { mime: string; b64: string } | null; title?: string; subtitle?: string }) {
+  const f = typeof format === 'string' ? FORMATS[format] : format;
   const { w, h } = f;
   const d = o.design;
   const qr = await QRCode.toString(o.url, { type: 'svg', errorCorrectionLevel: 'Q', margin: 4, color: { dark: '#000000', light: '#FFFFFF' } });

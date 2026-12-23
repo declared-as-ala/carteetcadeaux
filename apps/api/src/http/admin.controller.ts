@@ -604,7 +604,7 @@ export class AdminController {
   }
 
   /** Parametres de plateforme modifiables (documents juridiques, coordonnees, essai). Cles autorisees uniquement. */
-  static SETTING_KEYS = ['legal.cgu', 'legal.privacy', 'legal.mentions', 'contact.email', 'contact.phone', 'contact.whatsapp', 'contact.address', 'trial.days', 'billing.graceDays', 'marketing.maxPerWeek', 'print.notifyEmail', 'print.products', 'legal.controller', 'legal.hosting', 'legal.retention', 'legal.processors'] as const;
+  static SETTING_KEYS = ['legal.cgu', 'legal.privacy', 'legal.mentions', 'contact.email', 'contact.phone', 'contact.whatsapp', 'contact.address', 'trial.days', 'billing.graceDays', 'marketing.maxPerWeek', 'print.notifyEmail', 'print.products', 'mail.testRecipients', 'legal.controller', 'legal.hosting', 'legal.retention', 'legal.processors'] as const;
 
   @Get('settings')
   @Access('admin')
@@ -616,7 +616,7 @@ export class AdminController {
   @Put('settings')
   @Access('admin')
   async putSettings(@CurrentCtx() ctx: Ctx, @Body() body: unknown) {
-    const b = parse(z.record(z.enum(AdminController.SETTING_KEYS), z.union([z.string().max(60000), z.number(), z.boolean()])), body);
+    const b = parse(z.partialRecord(z.enum(AdminController.SETTING_KEYS), z.union([z.string().max(60000), z.number(), z.boolean()])), body);
     for (const [key, value] of Object.entries(b)) {
       await this.prisma.platformSetting.upsert({ where: { key }, update: { value: value as Prisma.InputJsonValue, updatedBy: ctx.user.id }, create: { key, value: value as Prisma.InputJsonValue, updatedBy: ctx.user.id } });
     }

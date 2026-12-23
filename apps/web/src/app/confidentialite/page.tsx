@@ -1,5 +1,6 @@
 import { PublicShell } from '@/components/PublicShell';
 import { Notice } from '@/components/ui';
+import { getDict } from '@/lib/i18n-server';
 import { PublicSite, publicGet } from '@/lib/server-api';
 
 export const metadata = { title: 'Confidentialité', alternates: { canonical: '/confidentialite' } };
@@ -9,6 +10,13 @@ export const metadata = { title: 'Confidentialité', alternates: { canonical: '/
  * duree de conservation). Aucune duree n est annoncee ici tant qu elle n est pas arbitree (docs/DECISIONS.md D-10).
  */
 export default async function Confidentialite() {
+  const { lang } = await getDict();
+  const pub = await publicGet<{ published: boolean; content?: string; version?: number; publishedAt?: string }>(`/v1/public/legal/privacy?lang=${lang}`, 30);
+  if (pub?.published) return (
+    <PublicShell><h1 className="text-3xl font-extrabold text-brand">Politique de confidentialité</h1>
+      <p className="mt-2 text-sm text-muted">Version {pub.version} · {pub.publishedAt ? new Intl.DateTimeFormat(lang === 'ar' ? 'ar-TN' : lang === 'en' ? 'en-GB' : 'fr-FR', { dateStyle: 'long' }).format(new Date(pub.publishedAt)) : ''}</p>
+      <article className="panel mt-5 whitespace-pre-line leading-relaxed text-ink">{pub.content}</article></PublicShell>
+  );
   const site = await publicGet<PublicSite>('/v1/public/site', 120);
   // Texte parametre par le Super Admin (prioritaire), signale comme en cours de validation professionnelle.
   if (site?.legal.privacy) return (
