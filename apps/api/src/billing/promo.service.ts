@@ -22,7 +22,7 @@ export class PromoService {
   constructor(@Inject(PrismaService) private prisma: PrismaService) {}
 
   /** Controle complet d'un code pour une offre donnee, sans rien consommer. */
-  async quote(rawCode: string, plan: Pick<Plan, 'id' | 'priceCents' | 'currency' | 'trialDays'>, client: Pick<Prisma.TransactionClient, 'promoCode'> = this.prisma, now = new Date()) {
+  async quote(rawCode: string, plan: Pick<Plan, 'id' | 'priceCents' | 'currency' | 'trialDays' | 'periodMonths'>, client: Pick<Prisma.TransactionClient, 'promoCode'> = this.prisma, now = new Date()) {
     const code = normalizeCode(rawCode);
     if (!CODE_RE.test(code)) throw new AppError(404, 'CODE_INCONNU', 'Code promotionnel inconnu.');
     const promo = await client.promoCode.findUnique({ where: { code } });
@@ -33,10 +33,16 @@ export class PromoService {
     const eligible = (promo.planIds as string[]) ?? [];
     if (eligible.length && !eligible.includes(plan.id)) throw new AppError(409, 'CODE_INCOMPATIBLE', 'Ce code ne s’applique pas à cette offre.');
     if (promo.amountOffCents != null && promo.currency !== plan.currency) throw new AppError(409, 'CODE_INCOMPATIBLE', `Ce code est exprimé en ${promo.currency} : il ne s’applique pas à une offre en ${plan.currency}.`);
-    const discount = discountFor(promo, plan.priceCents);
+    if (plan.periodMonths >= 12 && !promo.allowAnnual) throw new AppError(409, 'CODE_INCOMPATIBLE', 'Ce code ne s’applique pas à la formule annuelle : les deux mois offerts ne se cumulent avec aucune autre remise.');
+    // La remise s'exprime PAR MOIS (equivalent mensuel) et ne couvre que les `months` premieres mensualites : sur un trimestre,
+    // 50 % sur le premier mois donne 10 + 20 + 20 = 50 DT (precision TND / EUR conservee, jamais negatif).
+    const monthlyPrice = Math.round(plan.priceCents / plan.periodMonths);
+    const monthly = discountFor(promo, monthlyPrice);
+    const covered = Math.min(promo.months, plan.periodMonths);
+    const first = Math.min(plan.priceCents, monthly * covered);
     return {
-      promo, code, discountCents: discount, currency: plan.currency as Currency, months: promo.months,
-      normalPriceCents: plan.priceCents, discountedPriceCents: plan.priceCents - discount, resumePriceCents: plan.priceCents,
+      promo, code, discountCents: monthly, firstPeriodDiscountCents: first, currency: plan.currency as Currency, months: promo.months, periodMonths: plan.periodMonths,
+      normalPriceCents: plan.priceCents, discountedPriceCents: plan.priceCents - first, resumePriceCents: plan.priceCents,
       dueDuringTrialCents: 0, trialDays: plan.trialDays,
     };
   }

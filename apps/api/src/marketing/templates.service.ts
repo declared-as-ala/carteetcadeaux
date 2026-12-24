@@ -5,7 +5,7 @@ import { PrismaService } from '../prisma.service';
 
 export type Lang = 'fr' | 'en' | 'ar';
 export const LANGS: Lang[] = ['fr', 'en', 'ar'];
-export type TemplateKey = 'WELCOME' | 'TRIAL_REMINDER' | 'QUOTE_NOTICE' | 'INACTIVITY';
+export type TemplateKey = 'WELCOME' | 'TRIAL_REMINDER' | 'PAID_REMINDER' | 'QUOTE_NOTICE' | 'INACTIVITY';
 
 /**
  * Modeles d'e-mails automatiques. Le contenu (objet + texte) est modifiable ; les liens fonctionnels (bouton, lien de
@@ -16,7 +16,9 @@ export const TEMPLATE_DEFS: Record<TemplateKey, { label: string; kind: 'service'
   WELCOME: { label: 'Bienvenue (inscription d’un commerce)', kind: 'service', merchantEditable: false,
     vars: { firstName: 'Prénom du gérant', merchantName: 'Nom du commerce', trialDays: 'Durée de l’essai (jours)' }, sample: { firstName: 'Nora', merchantName: 'Café du Port', trialDays: '3' } },
   TRIAL_REMINDER: { label: 'Rappel de fin d’essai', kind: 'service', merchantEditable: false,
-    vars: { merchantName: 'Nom du commerce', endDate: 'Date et heure de fin', amount: 'Montant mensuel suivant l’essai' }, sample: { merchantName: 'Café du Port', endDate: '26 décembre 2026 à 10:00', amount: '20 DT' } },
+    vars: { merchantName: 'Nom du commerce', endDate: 'Date et heure de fin', amount: 'Montant à régler pour la période suivante', duration: 'Durée de la formule (3 ou 12 mois)' }, sample: { merchantName: 'Café du Port', endDate: '26 décembre 2026 à 10:00', amount: '60 DT', duration: '3 mois' } },
+  PAID_REMINDER: { label: 'Rappel de fin de période payée', kind: 'service', merchantEditable: false,
+    vars: { merchantName: 'Nom du commerce', endDate: 'Date et heure de fin', amount: 'Montant du renouvellement', duration: 'Durée de la formule (3 ou 12 mois)' }, sample: { merchantName: 'Café du Port', endDate: '26 mars 2027 à 10:00', amount: '60 DT', duration: '3 mois' } },
   QUOTE_NOTICE: { label: 'Notification de devis d’impression', kind: 'service', merchantEditable: false,
     vars: { merchantName: 'Nom du commerce', reference: 'Référence de la demande', amount: 'Montant du devis' }, sample: { merchantName: 'Café du Port', reference: 'IMP-2026-0042', amount: '120 €' } },
   INACTIVITY: { label: 'Relance des clients inactifs', kind: 'promotional', merchantEditable: true,
@@ -31,9 +33,14 @@ const DEFAULTS: Record<TemplateKey, Record<Lang, Def>> = {
     ar: { subject: 'مرحبًا بك في Carte & Cadeaux', body: 'مرحبًا {{firstName}}!\n\nتم إنشاء فضاء {{merchantName}}. تبدأ فترتك التجريبية المجانية ({{trialDays}} أيام) عند فتح برنامجك.\n\nيرجى تأكيد بريدك الإلكتروني لتتمكن من تفعيل برنامج الوفاء.' },
   },
   TRIAL_REMINDER: {
-    fr: { subject: 'Votre essai arrive à échéance', body: 'L’essai gratuit de {{merchantName}} se termine le {{endDate}}.\n\nPour continuer, réglez l’abonnement mensuel ({{amount}}) par virement ou autre moyen convenu avec l’équipe.\n\nVos cartes, clients et cadeaux sont conservés dans tous les cas.' },
-    en: { subject: 'Your trial is about to end', body: 'The free trial of {{merchantName}} ends on {{endDate}}.\n\nTo continue, pay the monthly subscription ({{amount}}) by bank transfer or another method agreed with the team.\n\nYour cards, customers and rewards are kept in all cases.' },
-    ar: { subject: 'فترتك التجريبية على وشك الانتهاء', body: 'تنتهي الفترة التجريبية المجانية لـ {{merchantName}} في {{endDate}}.\n\nللمتابعة، يرجى تسديد الاشتراك الشهري ({{amount}}) عبر تحويل أو وسيلة أخرى يتم الاتفاق عليها مع الفريق.\n\nيتم الاحتفاظ ببطاقاتك وعملائك وهداياك في جميع الحالات.' },
+    fr: { subject: 'Votre essai gratuit se termine bientôt', body: 'L’essai gratuit de {{merchantName}} se termine le {{endDate}}.\n\nPour continuer, réglez la formule de {{duration}} ({{amount}}) depuis votre espace. Aucun prélèvement automatique n’est prévu.\n\nVos cartes, clients et cadeaux sont conservés dans tous les cas.' },
+    en: { subject: 'Your free trial ends soon', body: 'The free trial of {{merchantName}} ends on {{endDate}}.\n\nTo continue, pay the {{duration}} plan ({{amount}}) from your space. There is no automatic charge.\n\nYour cards, customers and rewards are kept in all cases.' },
+    ar: { subject: 'فترتك التجريبية المجانية على وشك الانتهاء', body: 'تنتهي الفترة التجريبية المجانية لـ {{merchantName}} في {{endDate}}.\n\nللمتابعة، سدّد صيغة {{duration}} ({{amount}}) من فضائك. لا يوجد اقتطاع تلقائي.\n\nيتم الاحتفاظ ببطاقاتك وعملائك وهداياك في جميع الحالات.' },
+  },
+  PAID_REMINDER: {
+    fr: { subject: 'Votre abonnement arrive à échéance', body: 'L’abonnement de {{merchantName}} arrive à échéance le {{endDate}}.\n\nPour continuer, choisissez la prochaine durée ({{duration}} : {{amount}}) et réglez-la depuis votre espace. Elle s’ajoutera à la fin de vos droits actuels. Aucun prélèvement automatique n’est prévu.\n\nVos cartes, clients et cadeaux sont conservés dans tous les cas.' },
+    en: { subject: 'Your subscription is about to end', body: 'The subscription of {{merchantName}} ends on {{endDate}}.\n\nTo continue, choose the next duration ({{duration}}: {{amount}}) and pay it from your space. It is added after your current access. There is no automatic charge.\n\nYour cards, customers and rewards are kept in all cases.' },
+    ar: { subject: 'اشتراكك على وشك الانتهاء', body: 'ينتهي اشتراك {{merchantName}} في {{endDate}}.\n\nللمتابعة، اختر المدة التالية ({{duration}}: {{amount}}) وسدّدها من فضائك. تُضاف بعد نهاية اشتراكك الحالي. لا يوجد اقتطاع تلقائي.\n\nيتم الاحتفاظ ببطاقاتك وعملائك وهداياك في جميع الحالات.' },
   },
   QUOTE_NOTICE: {
     fr: { subject: 'Votre devis d’impression est disponible', body: 'Le devis de votre demande {{reference}} pour {{merchantName}} est disponible ({{amount}}, livraison comprise).\n\nVous pouvez l’accepter ou le refuser depuis votre espace. Aucune impression ne démarre avant votre accord et la validation du bon à tirer.' },

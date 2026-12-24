@@ -33,6 +33,10 @@ import { CommerceController } from './http/commerce.controller';
 import { TemplatesService } from './marketing/templates.service';
 import { InactivityService } from './marketing/inactivity.service';
 import { PromoService } from './billing/promo.service';
+import { PaymentsController } from './http/payments.controller';
+import { PaymentsService } from './billing/payments.service';
+import { ReferralService } from './billing/referral.service';
+import { RemindersService } from './billing/reminders.service';
 import { BillingService } from './billing/billing.service';
 import { MarketingService } from './marketing/marketing.service';
 import { SchedulerService } from './jobs/scheduler.service';
@@ -55,11 +59,11 @@ class AllExceptions implements ExceptionFilter {
 
 export function buildModule(cfg: AppConfig) {
   @Module({
-    controllers: [AuthController, ClientController, ProController, ManagerController, AdminController, BillingController, SupportController, DesignController, MarketingController, InsightsController, PublicController, PrintController, CommsController, CommerceController],
+    controllers: [AuthController, ClientController, ProController, ManagerController, AdminController, BillingController, SupportController, DesignController, MarketingController, InsightsController, PublicController, PrintController, CommsController, CommerceController, PaymentsController],
     providers: [
       { provide: 'CONFIG', useValue: cfg },
       PrismaService, MailService, RateLimitService, AuditService, AuthService, OutboxService, RealtimeService, EngineService, AuthGuard,
-      BillingService, MarketingService, SchedulerService, TemplatesService, InactivityService, PromoService,
+      BillingService, MarketingService, SchedulerService, TemplatesService, InactivityService, PromoService, PaymentsService, ReferralService, RemindersService,
       { provide: APP_GUARD, useExisting: AuthGuard },
     ],
     exports: [PrismaService, MailService, AuthService, RealtimeService, BillingService, MarketingService],
@@ -82,7 +86,7 @@ export async function createApp(cfg: AppConfig = loadConfig()): Promise<NestExpr
   // Pieces jointes du support (base64 dans du JSON, 3 x 2 Mo max) : limite elargie UNIQUEMENT sur ces routes.
   // (enveloppe anonyme : Nest n'enregistre pas son parseur JSON global s'il trouve deja un middleware nomme jsonParser)
   const bigJson = json({ limit: '9mb' });
-  app.use(['/v1/pro/support', '/v1/admin/support', '/v1/admin/print'], (req: any, res: any, next: any) => bigJson(req, res, next));
+  app.use(['/v1/pro/support', '/v1/admin/support', '/v1/admin/print', '/v1/manager/payment-intents'], (req: any, res: any, next: any) => bigJson(req, res, next));
   // CORS restrictif : l'interface passe par le meme domaine ; seules les origines listees sont acceptees.
   app.enableCors({ origin: cfg.allowedOrigins, credentials: true, methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], allowedHeaders: ['Content-Type', 'X-CSRF-Token', 'Idempotency-Key', 'X-Space'] });
   // Defense CSRF complementaire : une ecriture avec en-tete Origin etranger est refusee.

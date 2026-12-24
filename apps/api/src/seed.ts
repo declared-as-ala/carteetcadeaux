@@ -145,6 +145,23 @@ export const VALIDATED_PLANS = [
   { code: "mensuel-tn", name: "Formule mensuelle", description: "Tunisie : 3 jours gratuits, puis 20 DT par mois. Règlement manuel (virement ou autre moyen convenu).", interval: "MONTHLY" as const, priceCents: 20000, currency: "TND" as const, trialDays: 3, sortOrder: 10 },
   { code: "mensuel-eu", name: "Formule mensuelle", description: "Europe (France, Belgique) : 3 jours gratuits, puis 20 € par mois. Règlement manuel (virement ou autre moyen convenu).", interval: "MONTHLY" as const, priceCents: 2000, currency: "EUR" as const, trialDays: 3, sortOrder: 20 },
 ];
+const V6_PLANS = [
+  { code: 'trimestriel-tn', name: 'Formule trimestrielle', periodMonths: 3, sortOrder: 20, currency: 'TND' as const, priceCents: 60000, description: 'Tunisie : 7 jours gratuits, puis 60 DT pour 3 mois, soit 20 DT/mois. Règlement manuel.' },
+  { code: 'annuel-tn', name: 'Formule annuelle', periodMonths: 12, sortOrder: 21, currency: 'TND' as const, priceCents: 200000, description: 'Tunisie : 7 jours gratuits, puis 200 DT pour 12 mois. 2 mois offerts. Règlement manuel.' },
+  { code: 'trimestriel-eu', name: 'Formule trimestrielle', periodMonths: 3, sortOrder: 22, currency: 'EUR' as const, priceCents: 6000, description: 'Europe : 7 jours gratuits, puis 60 € pour 3 mois, soit 20 €/mois. Règlement manuel.' },
+  { code: 'annuel-eu', name: 'Formule annuelle', periodMonths: 12, sortOrder: 23, currency: 'EUR' as const, priceCents: 20000, description: 'Europe : 7 jours gratuits, puis 200 € pour 12 mois. 2 mois offerts. Règlement manuel.' },
+];
+async function seedPlansV6(apply: boolean) {
+  const features = ['Cartes clients illimitées', 'Éditeur visuel de carte', 'QR code et affiches à télécharger', 'Scanner sur téléphone', 'Statistiques', 'Campagnes et coupons', 'Comptes salariés', 'Support par ticket'];
+  for (const p of V6_PLANS) {
+    if (await prisma.plan.findUnique({ where: { code: p.code } })) { console.log(`= ${p.code} existe déjà : inchangée`); continue; }
+    console.log(`${apply ? '+' : '~'} ${p.code} : ${p.priceCents / (p.currency === 'TND' ? 1000 : 100)} ${p.currency} pour ${p.periodMonths} mois, 7 jours d essai${apply ? '' : ' (aperçu, relancer avec --apply)'}`);
+    if (apply) await prisma.plan.create({ data: { ...p, interval: p.periodMonths === 12 ? 'YEARLY' : 'MONTHLY', trialDays: 7, features, isPublic: true, active: true } });
+  }
+  // Les offres mensuelles historiques ne sont plus proposees aux nouvelles souscriptions ; les contrats existants ne changent pas.
+  const hidden = await prisma.plan.updateMany({ where: { code: { in: ['mensuel-tn', 'mensuel-eu'] }, isPublic: true }, data: apply ? { isPublic: false } : {} });
+  console.log(`${apply ? '-' : '~'} ${apply ? hidden.count : 'offres mensuelles'} retirée(s) de la vitrine publique (contrats existants inchangés)`);
+}
 async function seedPlans(apply: boolean) {
   const features = ["Cartes clients illimitées", "Éditeur visuel de carte", "QR code et affiches à télécharger", "Scanner sur téléphone", "Statistiques", "Campagnes et coupons", "Comptes salariés", "Support par ticket"];
   for (const p of VALIDATED_PLANS) {
@@ -163,7 +180,8 @@ async function main() {
   if (cmd === 'admin') await seedAdmin();
   else if (cmd === 'demo') await seedDemo();
   else if (cmd === 'plans') await seedPlans(process.argv.includes('--apply'));
-  else throw new Error('Usage : node dist/seed.js <admin|demo|plans [--apply]>');
+  else if (cmd === 'plans-v6') await seedPlansV6(process.argv.includes('--apply'));
+  else throw new Error('Usage : node dist/seed.js <admin|demo|plans|plans-v6 [--apply]>');
   await prisma.$disconnect();
 }
 main().catch(async (e) => { console.error(e instanceof Error ? e.message : e); await prisma.$disconnect(); process.exit(1); });

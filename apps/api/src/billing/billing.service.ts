@@ -25,15 +25,37 @@ export const LEGACY: Record<SubStatus, SubscriptionStatus> = {
   PREPARATION: 'NONE', TRIAL: 'TRIAL', ACTIVE: 'ACTIVE', PENDING_PAYMENT: 'PAST_DUE', EXPIRED: 'PAST_DUE', SUSPENDED: 'PAST_DUE', CANCELLED: 'CANCELLED',
 };
 
-/** Prix net du mois dont la periode commence a `at` : la remise promotionnelle s'arrete a `discountEndsAt` (null = sans limite). */
-export const netCents = (s: { priceCents: number; discountCents: number; discountEndsAt?: Date | null }, at: Date = new Date()) =>
-  Math.max(0, s.priceCents - (s.discountEndsAt && at >= s.discountEndsAt ? 0 : s.discountCents));
-
-export const addPeriod = (d: Date, interval: BillingInterval) => {
-  const x = new Date(d);
-  if (interval === 'YEARLY') x.setUTCFullYear(x.getUTCFullYear() + 1); else x.setUTCMonth(x.getUTCMonth() + 1);
-  return x;
+/** Decalage (ms) du fuseau `tz` par rapport a UTC a l'instant `t`. */
+function tzOffsetMs(t: number, tz: string) {
+  const f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' });
+  const p = Object.fromEntries(f.formatToParts(new Date(t)).map((x) => [x.type, Number(x.value)]));
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(t / 1000) * 1000;
+}
+/**
+ * Ajoute des MOIS CALENDAIRES dans le fuseau du commerce (heure locale conservee) : le jour est ramene au dernier jour du mois
+ * d'arrivee si necessaire (31 janvier + 1 mois = 28 ou 29 fevrier selon l'annee bissextile).
+ */
+export function addMonthsCal(d: Date, months: number, tz = 'UTC'): Date {
+  const off = tzOffsetMs(d.getTime(), tz);
+  const l = new Date(d.getTime() + off); // « horloge murale » locale lue en UTC
+  const total = l.getUTCFullYear() * 12 + l.getUTCMonth() + months;
+  const y = Math.floor(total / 12), m = total % 12;
+  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  const wall = Date.UTC(y, m, Math.min(l.getUTCDate(), last), l.getUTCHours(), l.getUTCMinutes(), l.getUTCSeconds(), l.getUTCMilliseconds());
+  let t = wall - off;
+  const off2 = tzOffsetMs(t, tz);
+  if (off2 !== off) t = wall - off2; // passage a l'heure d'ete / d'hiver entre les deux dates
+  return new Date(t);
+}
+/** Prix net a regler pour la periode qui commence a `at` : la remise (par mois) ne couvre que les mois qui commencent avant `discountEndsAt`. */
+export const netCents = (s: { priceCents: number; discountCents: number; discountEndsAt?: Date | null; periodMonths?: number }, at: Date = new Date(), tz = 'UTC') => {
+  const n = Math.max(1, s.periodMonths ?? 1);
+  let covered = 0;
+  for (let i = 0; i < n; i++) if (!s.discountEndsAt || addMonthsCal(at, i, tz) < s.discountEndsAt) covered++;
+  return Math.max(0, s.priceCents - s.discountCents * covered);
 };
+
+export const addPeriod = (d: Date, interval: BillingInterval, periodMonths?: number, tz = 'UTC') => addMonthsCal(d, periodMonths ?? (interval === 'YEARLY' ? 12 : 1), tz);
 /** Date et heure de fin dans le fuseau du commerce. */
 export const fmtEnd = (d: Date, tz: string) => new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short', timeZone: tz }).format(d);
 export const money = (cents: number, cur: Currency) =>
@@ -69,24 +91,25 @@ export class BillingService {
     const run = async (t: Tx) => {
       const plan = b.planId ? await t.plan.findUnique({ where: { id: b.planId } }) : null;
       if (b.planId && !plan) throw new AppError(404, 'OFFRE_INCONNUE', 'Offre introuvable.');
-      const merchant = await t.merchant.findUniqueOrThrow({ where: { id: merchantId }, select: { country: true, status: true } });
+      const merchant = await t.merchant.findUniqueOrThrow({ where: { id: merchantId }, select: { country: true, status: true, timezone: true } });
       const currency = b.currency ?? plan?.currency ?? currencyForCountry(merchant.country);
       if (plan && plan.currency !== currencyForCountry(merchant.country) && !b.currency) {
         throw new AppError(409, 'OFFRE_DEVISE', `Cette offre est en ${plan.currency} : elle ne correspond pas au pays de facturation du commerce.`);
       }
       const interval = b.interval ?? plan?.interval ?? 'MONTHLY';
+      const periodMonths = plan?.periodMonths ?? (interval === 'YEARLY' ? 12 : 1);
       const start = b.startAt ?? new Date();
       const trialDays = b.trialDays ?? plan?.trialDays ?? (await defaultTrialDays(t));
       // L'essai (72 h pour 3 jours) ne demarre qu'a la premiere activation EFFECTIVE du commerce : rien n'est consomme
       // pendant la preparation. Il ne redemarre jamais ensuite (trialEndsAt n'est jamais remis a null).
       const trialEndsAt = b.status === 'TRIAL' && trialDays > 0 && merchant.status === 'ACTIVE' ? new Date(start.getTime() + trialDays * 86400_000) : null;
       const sub = await t.subscription.create({ data: {
-        merchantId, planId: plan?.id ?? null, status: b.status, interval,
+        merchantId, planId: plan?.id ?? null, status: b.status, interval, periodMonths,
         priceCents: b.priceCents ?? plan?.priceCents ?? 0, currency, trialDays: b.status === 'TRIAL' ? trialDays : 0,
         discountCents: b.discountCents ?? 0, discountNote: b.discountNote ?? null,
         trialEndsAt, startAt: b.status === 'PREPARATION' ? null : start,
-        renewAt: b.status === 'TRIAL' ? trialEndsAt : b.status === 'ACTIVE' ? addPeriod(start, interval) : null,
-        endAt: b.status === 'ACTIVE' ? addPeriod(start, interval) : trialEndsAt,
+        renewAt: b.status === 'TRIAL' ? trialEndsAt : b.status === 'ACTIVE' ? addMonthsCal(start, periodMonths, merchant.timezone) : null,
+        endAt: b.status === 'ACTIVE' ? addMonthsCal(start, periodMonths, merchant.timezone) : trialEndsAt,
       } });
       await t.subscriptionEvent.create({ data: { subscriptionId: sub.id, actorUserId: actorId, kind: 'created', toStatus: sub.status, metadata: { planId: plan?.id ?? null, priceCents: sub.priceCents, currency: sub.currency } } });
       await t.merchant.update({ where: { id: merchantId }, data: { subscriptionStatus: LEGACY[sub.status] } });
@@ -105,7 +128,7 @@ export class BillingService {
       if (!SUB_TRANSITIONS[s.status].includes(to)) throw new AppError(409, 'TRANSITION_INTERDITE', `Passage ${s.status} → ${to} interdit.`);
       const now = new Date();
       const data: Prisma.SubscriptionUpdateInput = { status: to };
-      if (to === 'ACTIVE' && (!s.endAt || s.endAt < now)) { data.startAt = s.startAt ?? now; data.endAt = addPeriod(now, s.interval); data.renewAt = data.endAt; data.reminderSentAt = null; }
+      if (to === 'ACTIVE' && (!s.endAt || s.endAt < now)) { data.startAt = s.startAt ?? now; data.endAt = addMonthsCal(now, s.periodMonths, (await tx.merchant.findUniqueOrThrow({ where: { id: s.merchantId }, select: { timezone: true } })).timezone); data.renewAt = data.endAt; data.reminderSentAt = null; }
       if (to === 'CANCELLED') data.cancelledAt = now;
       if (to === 'TRIAL' && !s.trialEndsAt) {
         const m = await tx.merchant.findUniqueOrThrow({ where: { id: s.merchantId }, select: { status: true } });
@@ -135,9 +158,13 @@ export class BillingService {
     let discountEndsAt: Date | null | undefined;
     if (s.promoCodeId && s.discountCents > 0) {
       const promo = await tx.promoCode.findUnique({ where: { id: s.promoCodeId }, select: { months: true } });
-      if (promo) { discountEndsAt = new Date(end); discountEndsAt.setUTCMonth(discountEndsAt.getUTCMonth() + promo.months); }
+      if (promo) discountEndsAt = addMonthsCal(end, promo.months, (await tx.merchant.findUniqueOrThrow({ where: { id: merchantId }, select: { timezone: true } })).timezone);
     }
-    await tx.subscription.update({ where: { id: s.id }, data: { trialDays: days, trialEndsAt: end, renewAt: end, startAt: s.startAt ?? now, reminderSentAt: null, ...(discountEndsAt ? { discountEndsAt } : {}) } });
+    // Periode(s) deja reglee(s) AVANT l'ouverture : l'essai de sept jours reste complet, la periode payee demarre ensuite.
+    const tzT = (await tx.merchant.findUniqueOrThrow({ where: { id: merchantId }, select: { timezone: true } })).timezone;
+    const prepaid = s.paidPeriods > 0 ? addMonthsCal(end, s.paidPeriods * s.periodMonths, tzT) : null;
+    await tx.subscription.update({ where: { id: s.id }, data: { trialDays: days, trialEndsAt: end, renewAt: prepaid ?? end, startAt: s.startAt ?? now, reminderSentAt: null, ...(prepaid ? { status: 'ACTIVE', endAt: prepaid } : {}), ...(discountEndsAt ? { discountEndsAt } : {}) } });
+    if (prepaid) await tx.merchant.update({ where: { id: merchantId }, data: { subscriptionStatus: 'ACTIVE' } });
     await tx.subscriptionEvent.create({ data: { subscriptionId: s.id, actorUserId: actorId, kind: 'trial_started', metadata: { endsAt: end.toISOString(), days } } });
     return end;
   }
@@ -155,11 +182,12 @@ export class BillingService {
       await t.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"invoice-number"}))`;
       const s = await t.subscription.findUniqueOrThrow({ where: { id: subscriptionId }, include: { plan: true } });
       const start = s.endAt && s.endAt > new Date() ? s.endAt : new Date();
-      const amount = netCents(s, start);
+      const tzI = (await t.merchant.findUniqueOrThrow({ where: { id: s.merchantId }, select: { timezone: true } })).timezone;
+      const amount = netCents(s, start, tzI);
       const inv = await t.invoice.create({ data: {
         number: await this.nextInvoiceNumber(t), subscriptionId: s.id, merchantId: s.merchantId, amountCents: amount, currency: s.currency,
-        periodStart: start, periodEnd: addPeriod(start, s.interval), dueAt: new Date(Date.now() + 15 * 86400_000),
-        label: `${s.plan?.name ?? 'Abonnement Carte & Cadeaux'} — ${s.interval === 'YEARLY' ? 'annuel' : 'mensuel'}`,
+        periodStart: start, periodEnd: addMonthsCal(start, s.periodMonths, tzI), dueAt: new Date(Date.now() + 15 * 86400_000),
+        label: `${s.plan?.name ?? 'Abonnement Carte & Cadeaux'} — ${s.periodMonths === 12 ? '12 mois' : s.periodMonths === 3 ? '3 mois' : s.periodMonths === 1 ? 'mensuel' : `${s.periodMonths} mois`}`,
       } });
       await t.subscriptionEvent.create({ data: { subscriptionId: s.id, actorUserId: actorId, kind: 'invoice_issued', metadata: { invoiceId: inv.id, number: inv.number, amountCents: amount } } });
       return inv;
@@ -171,8 +199,8 @@ export class BillingService {
    * Enregistrement MANUEL d'un paiement encaisse (especes, virement, cheque...). Associe a une facture ouverte (creee si besoin),
    * prolonge la periode et active l'abonnement. Aucun prelevement automatique n'existe.
    */
-  async recordPayment(actorId: string, subscriptionId: string, p: { amountCents: number; method: PaymentMethod; paidAt: Date; reference?: string | null; note?: string | null; invoiceId?: string | null; extendPeriod: boolean }) {
-    return this.prisma.$transaction(async (tx) => {
+  async recordPayment(actorId: string, subscriptionId: string, p: { amountCents: number; method: PaymentMethod; paidAt: Date; reference?: string | null; note?: string | null; invoiceId?: string | null; extendPeriod: boolean }, outerTx?: Tx) {
+    const run = async (tx: Tx) => {
       await tx.$queryRaw`SELECT id FROM subscriptions WHERE id = ${subscriptionId}::uuid FOR UPDATE`;
       const s = await tx.subscription.findUnique({ where: { id: subscriptionId } });
       if (!s) throw new AppError(404, 'ABONNEMENT_INCONNU', 'Abonnement introuvable.');
@@ -190,16 +218,23 @@ export class BillingService {
         if ((paid._sum.amountCents ?? 0) >= invoice.amountCents) await tx.invoice.update({ where: { id: invoice.id }, data: { status: 'PAID' } });
       }
       if (p.extendPeriod) {
-        const base = s.endAt && s.endAt > new Date() ? s.endAt : new Date();
-        const end = addPeriod(base, s.interval);
-        await tx.subscription.update({ where: { id: s.id }, data: { status: 'ACTIVE', startAt: s.startAt ?? new Date(), endAt: end, renewAt: end, reminderSentAt: null } });
-        await tx.merchant.update({ where: { id: s.merchantId }, data: { subscriptionStatus: 'ACTIVE' } });
-        if (s.status !== 'ACTIVE') await tx.subscriptionEvent.create({ data: { subscriptionId: s.id, actorUserId: actorId, kind: 'status_changed', fromStatus: s.status, toStatus: 'ACTIVE', metadata: { cause: 'payment' } } });
+        const tzP = (await tx.merchant.findUniqueOrThrow({ where: { id: s.merchantId }, select: { timezone: true } })).timezone;
+        if (s.status === 'TRIAL' && !s.trialEndsAt) {
+          // Reglement AVANT l'ouverture du programme : les sept jours d'essai restent complets ; la periode payee demarre apres l'essai.
+          await tx.subscription.update({ where: { id: s.id }, data: { paidPeriods: { increment: 1 } } });
+        } else {
+          const base = s.endAt && s.endAt > new Date() ? s.endAt : new Date(); // renouvellement anticipe : a partir de la fin des droits acquis
+          const end = addMonthsCal(base, s.periodMonths, tzP);
+          await tx.subscription.update({ where: { id: s.id }, data: { status: 'ACTIVE', startAt: s.startAt ?? new Date(), endAt: end, renewAt: end, reminderSentAt: null, paidPeriods: { increment: 1 } } });
+          await tx.merchant.update({ where: { id: s.merchantId }, data: { subscriptionStatus: 'ACTIVE' } });
+        }
+        if (s.status !== 'ACTIVE' && !(s.status === 'TRIAL' && !s.trialEndsAt)) await tx.subscriptionEvent.create({ data: { subscriptionId: s.id, actorUserId: actorId, kind: 'status_changed', fromStatus: s.status, toStatus: 'ACTIVE', metadata: { cause: 'payment' } } });
       }
       await tx.subscriptionEvent.create({ data: { subscriptionId: s.id, actorUserId: actorId, kind: 'payment_recorded', metadata: { paymentId: pay.id, amountCents: p.amountCents, method: p.method } } });
       await this.audit.log({ actorUserId: actorId, merchantId: s.merchantId, action: 'payment.recorded', targetType: 'payment', targetId: pay.id, metadata: { amountCents: p.amountCents, currency: s.currency, method: p.method } }, tx);
       return pay;
-    });
+    };
+    return outerTx ? run(outerTx) : this.prisma.$transaction(run);
   }
 
   /**
@@ -217,32 +252,7 @@ export class BillingService {
     const unpaid = await this.prisma.subscription.findMany({ where: { status: 'PENDING_PAYMENT', updatedAt: { lt: new Date(now.getTime() - graceDays * 86400_000) } }, select: { id: true } });
     for (const d of unpaid) { await this.changeStatus(null, d.id, 'EXPIRED', `impayé depuis plus de ${graceDays} jours`).catch(() => undefined); changed++; }
 
-    // Rappel : 24 h avant la fin d'un essai, 7 jours avant l'echeance d'un abonnement actif.
-    const soon = await this.prisma.subscription.findMany({
-      where: { reminderSentAt: null, OR: [
-        { status: 'TRIAL', trialEndsAt: { gt: now, lt: new Date(now.getTime() + 24 * 3600_000) } },
-        { status: 'ACTIVE', renewAt: { gt: now, lt: new Date(now.getTime() + 7 * 86400_000) } },
-      ] },
-      include: { merchant: { select: { name: true, timezone: true, memberships: { where: { role: 'MANAGER', status: 'ACTIVE' }, select: { user: { select: { email: true, locale: true } } } } } } },
-    });
-    for (const s of soon) {
-      const claimed = await this.prisma.subscription.updateMany({ where: { id: s.id, reminderSentAt: null }, data: { reminderSentAt: now } });
-      if (claimed.count !== 1) continue;
-      for (const m of s.merchant.memberships) {
-        const tplContent = s.status === 'TRIAL' ? await this.tpl.content('TRIAL_REMINDER', m.user.locale, { merchantName: s.merchant.name, endDate: fmtEnd(s.trialEndsAt ?? s.renewAt!, s.merchant.timezone), amount: money(netCents(s, s.trialEndsAt ?? s.renewAt!), s.currency) }) : null;
-        await this.mail.deliver(m.user.email, {
-          subject: `${s.status === 'TRIAL' ? 'Votre essai' : 'Votre abonnement'} arrive à échéance`, eyebrow: 'Abonnement',
-          title: s.status === 'TRIAL' ? 'Votre période d’essai se termine bientôt' : 'Votre abonnement arrive à échéance',
-          ...(tplContent ?? {}),
-          paragraphs: tplContent?.paragraphs ?? [s.status === 'TRIAL' ? `L’essai gratuit de ${s.merchant.name} se termine le ${fmtEnd(s.trialEndsAt ?? s.renewAt!, s.merchant.timezone)}. Pour continuer, réglez l’abonnement mensuel (${money(netCents(s, s.trialEndsAt ?? s.renewAt!), s.currency)}) par virement ou autre moyen convenu avec l’équipe.` : `L’abonnement Carte & Cadeaux de ${s.merchant.name} arrive à échéance le ${fmtEnd(s.renewAt!, s.merchant.timezone)}.`, 'Vos cartes, clients et cadeaux sont conservés dans tous les cas.'],
-          facts: [['Commerce', s.merchant.name], ['Fin', fmtEnd((s.status === 'TRIAL' ? s.trialEndsAt : s.renewAt) ?? s.renewAt!, s.merchant.timezone)]],
-          cta: { label: 'Ouvrir mon espace', url: `${this.cfg.publicBaseUrl}/pro/abonnement` },
-          footnote: 'Message de service lié à votre abonnement.',
-        });
-      }
-      await this.prisma.subscriptionEvent.create({ data: { subscriptionId: s.id, kind: 'reminder_sent', metadata: { recipients: s.merchant.memberships.length } } });
-      reminders++;
-    }
+    // Les rappels avant expiration sont envoyes par RemindersService (delais configurables, dedupliques).
     return { changed, reminders };
   }
 }

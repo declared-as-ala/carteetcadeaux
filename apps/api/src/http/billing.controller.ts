@@ -60,7 +60,7 @@ export class BillingController {
   @Get('public/plans')
   async publicPlans() {
     const ps = await this.prisma.plan.findMany({ where: { active: true, isPublic: true }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] });
-    return ps.map((p) => ({ id: p.id, code: p.code, name: p.name, description: p.description, interval: p.interval, priceCents: p.priceCents, currency: p.currency, trialDays: p.trialDays, features: p.features, promoLabel: p.promoLabel }));
+    return ps.map((p) => ({ id: p.id, code: p.code, name: p.name, description: p.description, interval: p.interval, periodMonths: p.periodMonths, priceCents: p.priceCents, currency: p.currency, trialDays: p.trialDays, features: p.features, promoLabel: p.promoLabel }));
   }
 
   // ------------------------------------------------------------------------------- abonnements

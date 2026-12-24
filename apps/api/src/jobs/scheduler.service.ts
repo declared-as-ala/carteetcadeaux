@@ -4,6 +4,8 @@ import { PrismaService } from '../prisma.service';
 import { BillingService } from '../billing/billing.service';
 import { MarketingService } from '../marketing/marketing.service';
 import { InactivityService } from '../marketing/inactivity.service';
+import { RemindersService } from '../billing/reminders.service';
+import { PaymentsService } from '../billing/payments.service';
 
 /**
  * Taches periodiques. Chaque tache prend un verrou consultatif PostgreSQL : plusieurs instances de l'API ne
@@ -22,6 +24,8 @@ export class SchedulerService implements OnApplicationBootstrap, OnModuleDestroy
     @Inject(BillingService) private billing: BillingService,
     @Inject(MarketingService) private mk: MarketingService,
     @Inject(InactivityService) private inactivity: InactivityService,
+    @Inject(RemindersService) private reminders: RemindersService,
+    @Inject(PaymentsService) private payments: PaymentsService,
   ) {}
 
   onApplicationBootstrap() {
@@ -30,6 +34,9 @@ export class SchedulerService implements OnApplicationBootstrap, OnModuleDestroy
     this.every(10 * 60_000, 'automations', () => this.mk.runAutomations());
     // Relance des clients inactifs : desactivee par defaut par commerce ; aucune execution sans option activee.
     this.every(60 * 60_000, 'inactivity', () => this.inactivity.run());
+    // Rappels avant expiration (service) et purge des justificatifs de paiement arrives au terme de leur duree de conservation.
+    this.every(10 * 60_000, 'reminders', () => this.reminders.run());
+    this.every(6 * 60 * 60_000, 'proof-purge', () => this.payments.purgeProofs());
     this.every(60 * 60_000, 'billing', async () => {
       const g = await this.prisma.platformSetting.findUnique({ where: { key: 'billing.graceDays' } });
       const grace = Number(g?.value);

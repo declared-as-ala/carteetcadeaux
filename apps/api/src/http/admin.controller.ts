@@ -152,12 +152,12 @@ export class AdminController {
       this.prisma.payment.groupBy({ by: ['currency'], where: { merchantId: inM, paidAt: { gte: lo, lt: hi } }, _sum: { amountCents: true }, _count: true }),
       this.prisma.subscription.count({ where: { merchantId: inM, status: 'PENDING_PAYMENT' } }),
       this.prisma.subscription.count({ where: { merchantId: inM, status: { in: ['ACTIVE', 'TRIAL'] }, renewAt: { gte: now, lt: new Date(now.getTime() + 30 * 86400_000) } } }),
-      this.prisma.subscription.findMany({ where: { merchantId: inM, status: 'ACTIVE' }, select: { priceCents: true, discountCents: true, interval: true, currency: true } }),
+      this.prisma.subscription.findMany({ where: { merchantId: inM, status: 'ACTIVE' }, select: { priceCents: true, discountCents: true, interval: true, periodMonths: true, currency: true } }),
     ]);
     const st = Object.fromEntries(byStatus.map((x) => [x.status, x._count]));
     const sst = Object.fromEntries(subsByStatus.map((x) => [x.status, x._count]));
     const mrr: Record<string, number> = {};
-    for (const s of activeSubs) mrr[s.currency] = (mrr[s.currency] ?? 0) + Math.round(Math.max(0, s.priceCents - s.discountCents) / (s.interval === 'YEARLY' ? 12 : 1));
+    for (const s of activeSubs) mrr[s.currency] = (mrr[s.currency] ?? 0) + Math.round(Math.max(0, s.priceCents - s.discountCents * s.periodMonths) / Math.max(1, s.periodMonths));
 
     const series = await this.prisma.$queryRaw<{ day: string; merchants: bigint; cards: bigint; stamps: bigint; redeemed: bigint }[]>`
       SELECT to_char(d, 'YYYY-MM-DD') AS day,

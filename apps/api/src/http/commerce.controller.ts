@@ -39,7 +39,7 @@ export class CommerceController {
       percentOff: z.number().int().min(1).max(100).optional(), amountOffCents: z.number().int().min(1).max(100_000_000).optional(), currency: z.enum(['EUR', 'TND']).optional(),
       months: z.number().int().min(1).max(36).default(1), planIds: z.array(z.string().uuid()).max(20).default([]),
       validFrom: z.string().datetime().optional(), validTo: z.string().datetime().optional(),
-      maxUses: z.number().int().min(1).max(1_000_000).optional(), perMerchantLimit: z.number().int().min(1).max(10).default(1),
+      maxUses: z.number().int().min(1).max(1_000_000).optional(), perMerchantLimit: z.number().int().min(1).max(10).default(1), allowAnnual: z.boolean().default(false),
     }), body);
     const code = normalizeCode(b.code);
     if (!CODE_RE.test(code)) throw new AppError(400, 'CODE_INVALIDE', 'Le code contient 3 à 24 caractères : lettres, chiffres, tirets.');
@@ -54,7 +54,7 @@ export class CommerceController {
     try {
       const p = await this.prisma.promoCode.create({ data: {
         code, name: b.name, active: false, percentOff: b.percentOff ?? null, amountOffCents: b.amountOffCents ?? null, currency: b.amountOffCents != null ? b.currency! : null,
-        months: b.months, planIds: b.planIds, validFrom: b.validFrom ? new Date(b.validFrom) : null, validTo: b.validTo ? new Date(b.validTo) : null, maxUses: b.maxUses ?? null, perMerchantLimit: b.perMerchantLimit } });
+        months: b.months, planIds: b.planIds, validFrom: b.validFrom ? new Date(b.validFrom) : null, validTo: b.validTo ? new Date(b.validTo) : null, maxUses: b.maxUses ?? null, perMerchantLimit: b.perMerchantLimit, allowAnnual: b.allowAnnual } });
       await this.audit.log({ actorUserId: ctx.user.id, action: 'promo.created', targetType: 'promo', targetId: p.id, metadata: { months: b.months } });
       return p; // créé INACTIF : l'activation est une action explicite
     } catch (e) {

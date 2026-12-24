@@ -172,6 +172,9 @@ model Merchant {
   /// Inscription autonome : etape atteinte (null = parcours termine ou commerce cree par l administration).
   onboardingStep     String?            @map("onboarding_step")
   signupSource       String             @default("ADMIN") @map("signup_source")
+  /// Code de parrainage (cree a la demande) et palette de l affiche Ticket fidelite (propre au commerce).
+  referralCode       String?            @unique @map("referral_code")
+  posterColors       Json?              @map("poster_colors")
 
   program       LoyaltyProgram?
   memberships   Membership[]
@@ -420,20 +423,22 @@ enum Currency {
 
 /// Offre commerciale configurable. Aucun tarif n est invente : les offres sont saisies par l administration.
 model Plan {
-  id          String          @id @default(uuid()) @db.Uuid
-  code        String          @unique
-  name        String
-  description String?
-  interval    BillingInterval
-  priceCents  Int             @map("price_cents")
-  currency    Currency
-  trialDays   Int             @default(0) @map("trial_days")
-  features    Json            @default("[]")
-  isPublic    Boolean         @default(true) @map("is_public")
-  active      Boolean         @default(true)
-  sortOrder   Int             @default(0) @map("sort_order")
-  promoLabel  String?         @map("promo_label")
-  createdAt   DateTime        @default(now()) @map("created_at")
+  id           String          @id @default(uuid()) @db.Uuid
+  code         String          @unique
+  name         String
+  description  String?
+  interval     BillingInterval
+  priceCents   Int             @map("price_cents")
+  currency     Currency
+  trialDays    Int             @default(0) @map("trial_days")
+  /// Duree payee d avance, en mois calendaires (1, 3 ou 12). Les offres historiques gardent leur duree.
+  periodMonths Int             @default(1) @map("period_months")
+  features     Json            @default("[]")
+  isPublic     Boolean         @default(true) @map("is_public")
+  active       Boolean         @default(true)
+  sortOrder    Int             @default(0) @map("sort_order")
+  promoLabel   String?         @map("promo_label")
+  createdAt    DateTime        @default(now()) @map("created_at")
 
   subscriptions Subscription[]
 
@@ -454,6 +459,9 @@ model Subscription {
   trialDays      Int             @default(0) @map("trial_days")
   /// Fin de la remise promotionnelle (null = remise sans limite de duree).
   discountEndsAt DateTime?       @map("discount_ends_at")
+  periodMonths   Int             @default(1) @map("period_months")
+  /// Nombre d echeances deja reglees (sert a numeroter l echeance suivante : une seule validation par echeance).
+  paidPeriods    Int             @default(0) @map("paid_periods")
   promoCodeId    String?         @map("promo_code_id") @db.Uuid
   trialEndsAt    DateTime?       @map("trial_ends_at")
   startAt        DateTime?       @map("start_at")
@@ -469,6 +477,7 @@ model Subscription {
   events   SubscriptionEvent[]
   payments Payment[]
   invoices Invoice[]
+  intents  PaymentIntent[]
 
   @@index([merchantId])
   @@index([status, renewAt])
@@ -496,6 +505,10 @@ enum PaymentMethod {
   CHEQUE
   CARD_MANUAL
   OTHER
+  D17
+  MONEY_ORDER
+  BANK_DEPOSIT
+  PAYPAL
 }
 
 /// Paiement ENREGISTRE MANUELLEMENT (aucun prelevement automatique) : montant reellement encaisse.
@@ -957,6 +970,8 @@ model PromoCode {
   months           Int               @default(1)
   planIds          Json              @default("[]") @map("plan_ids")
   maxUses          Int?              @map("max_uses")
+  /// Autorise le code sur la formule annuelle (par defaut non : les deux mois offerts ne se cumulent pas).
+  allowAnnual      Boolean           @default(false) @map("allow_annual")
   perMerchantLimit Int               @default(1) @map("per_merchant_limit")
   usedCount        Int               @default(0) @map("used_count")
   createdAt        DateTime          @default(now()) @map("created_at")
@@ -990,4 +1005,90 @@ model LegalDocument {
   @@unique([doc, lang, version])
   @@index([doc, lang, status])
   @@map("legal_documents")
+}
+
+// ====================================================================================== V6 : paiements, parrainage, rappels
+model PaymentIntent {
+  id                  String        @id @default(uuid()) @db.Uuid
+  /// Reference unique recopiable par le commerçant (virement, D17, mandat...).
+  reference           String        @unique
+  subscriptionId      String        @map("subscription_id") @db.Uuid
+  merchantId          String        @map("merchant_id") @db.Uuid
+  planId              String?       @map("plan_id") @db.Uuid
+  method              PaymentMethod
+  amountCents         Int           @map("amount_cents")
+  currency            Currency
+  periodMonths        Int           @map("period_months")
+  /// Numero de l echeance visee (paidPeriods + 1 a la creation).
+  periodNo            Int           @map("period_no")
+  /// PENDING (instructions affichees) | SUBMITTED (justificatif declare : en verification) | CONFIRMED | REJECTED | CANCELLED | REFUNDED
+  status              String        @default("PENDING")
+  declaredPaidAt      DateTime?     @map("declared_paid_at")
+  operationRef        String?       @map("operation_ref")
+  proofName           String?       @map("proof_name")
+  proofMime           String?       @map("proof_mime")
+  proofData           Bytes?        @map("proof_data")
+  proofUploadedAt     DateTime?     @map("proof_uploaded_at")
+  proofPurgeAt        DateTime?     @map("proof_purge_at")
+  rejectionReason     String?       @map("rejection_reason")
+  decidedById         String?       @map("decided_by_id") @db.Uuid
+  decidedAt           DateTime?     @map("decided_at")
+  receivedAmountCents Int?          @map("received_amount_cents")
+  anomaly             String?
+  paymentId           String?       @unique @map("payment_id") @db.Uuid
+  createdAt           DateTime      @default(now()) @map("created_at")
+  updatedAt           DateTime      @updatedAt @map("updated_at")
+  subscription        Subscription  @relation(fields: [subscriptionId], references: [id])
+
+  @@index([merchantId, createdAt])
+  @@index([status])
+  @@map("payment_intents")
+}
+
+model Referral {
+  id                 String          @id @default(uuid()) @db.Uuid
+  referrerMerchantId String          @map("referrer_merchant_id") @db.Uuid
+  refereeMerchantId  String          @unique @map("referee_merchant_id") @db.Uuid
+  code               String
+  /// PENDING (en attente du premier paiement) | REWARDED | FLAGGED (a regulariser par l administration)
+  status             String          @default("PENDING")
+  rewardPaymentId    String?         @unique @map("reward_payment_id") @db.Uuid
+  flagReason         String?         @map("flag_reason")
+  createdAt          DateTime        @default(now()) @map("created_at")
+  rewardedAt         DateTime?       @map("rewarded_at")
+  credit             ReferralCredit?
+
+  @@index([referrerMerchantId])
+  @@map("referrals")
+}
+
+model ReferralCredit {
+  id                 String    @id @default(uuid()) @db.Uuid
+  referralId         String    @unique @map("referral_id") @db.Uuid
+  referrerMerchantId String    @map("referrer_merchant_id") @db.Uuid
+  months             Int       @default(1)
+  /// PENDING (conserve pour la prochaine periode payee) | APPLIED
+  status             String    @default("PENDING")
+  appliedAt          DateTime? @map("applied_at")
+  appliedUntil       DateTime? @map("applied_until")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  referral           Referral  @relation(fields: [referralId], references: [id])
+
+  @@index([referrerMerchantId, status])
+  @@map("referral_credits")
+}
+
+model SubscriptionReminder {
+  id             String   @id @default(uuid()) @db.Uuid
+  subscriptionId String   @map("subscription_id") @db.Uuid
+  kind           String // TRIAL | PAID
+  offsetDays     Int      @map("offset_days")
+  dueKey         String   @map("due_key")
+  channel        String // EMAIL | APP
+  status         String   @default("SENT")
+  error          String?
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@unique([subscriptionId, kind, offsetDays, dueKey, channel], name: "dedupe")
+  @@map("subscription_reminders")
 }

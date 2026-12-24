@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Inject, Patch, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Param, Patch, Post, Req, Res } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { AppConfig } from '../config';
 import { AppError } from '../common/errors';
@@ -15,6 +15,7 @@ import { BillingService, currencyForCountry } from '../billing/billing.service';
 import { MarketingService } from '../marketing/marketing.service';
 import { TemplatesService } from '../marketing/templates.service';
 import { PromoService } from '../billing/promo.service';
+import { ReferralService } from '../billing/referral.service';
 import { slugSchema, sniffImage } from './admin.controller';
 
 const RESERVED = new Set(['admin', 'pro', 'api', 'connexion', 'compte', 'mes-cartes', 'aide', 'tarifs', 'demo', 'contact', 'inscription', 'secteurs', 'faq', 'legal', 'c']);
@@ -39,6 +40,7 @@ export class PublicController {
     @Inject(MarketingService) private mk: MarketingService,
     @Inject(TemplatesService) private tpl: TemplatesService,
     @Inject(PromoService) private promos: PromoService,
+    @Inject(ReferralService) private referrals: ReferralService,
     @Inject('CONFIG') private cfg: AppConfig,
   ) {}
 
@@ -70,7 +72,14 @@ export class PublicController {
     const plan = await this.prisma.plan.findFirst({ where: { id: b.planId, active: true, isPublic: true } });
     if (!plan) throw new AppError(404, 'OFFRE_INCONNUE', 'Offre introuvable.');
     const q = await this.promos.quote(b.code, plan);
-    return { code: q.code, name: q.promo.name, discountCents: q.discountCents, currency: q.currency, months: q.months, normalPriceCents: q.normalPriceCents, discountedPriceCents: q.discountedPriceCents, resumePriceCents: q.resumePriceCents, dueDuringTrialCents: 0, trialDays: q.trialDays };
+    return { code: q.code, name: q.promo.name, discountCents: q.discountCents, firstPeriodDiscountCents: q.firstPeriodDiscountCents, periodMonths: q.periodMonths, currency: q.currency, months: q.months, normalPriceCents: q.normalPriceCents, discountedPriceCents: q.discountedPriceCents, resumePriceCents: q.resumePriceCents, dueDuringTrialCents: 0, trialDays: q.trialDays };
+  }
+
+  /** Verifie un code de parrainage (lien ?ref=) sans rien reveler sur le parrain. */
+  @Get('public/referral/:code')
+  async referralCheck(@Param('code') code: string, @Req() req: Request) {
+    await this.limits.hit(`ref:ip:${this.ip(req)}`, 30, 3600);
+    try { await this.referrals.resolve(code); return { valid: true }; } catch { return { valid: false }; }
   }
 
   @Post('public/contact')
@@ -161,7 +170,7 @@ export class PublicController {
       planId: z.string().uuid().optional(),
       expectedPriceCents: z.number().int().nonnegative().optional(),
       expectedTrialDays: z.number().int().nonnegative().optional(),
-      promoCode: z.string().trim().max(40).optional(), expectedDiscountCents: z.number().int().nonnegative().optional(), lang: z.enum(['fr', 'en', 'ar']).optional(),
+      promoCode: z.string().trim().max(40).optional(), referralCode: z.string().trim().max(20).optional(), expectedDiscountCents: z.number().int().nonnegative().optional(), lang: z.enum(['fr', 'en', 'ar']).optional(),
       account: z.object({ firstName: z.string().trim().min(1).max(60), lastName: z.string().trim().min(1).max(60), email: z.string().email().max(254), phone: z.string().trim().regex(/^[+0-9 ().-]{6,24}$/).optional(), password: z.string().max(128) }),
       merchant: z.object({ name: z.string().trim().min(2).max(80), slug: slugSchema.optional(), category: z.string().trim().max(40).optional(), country: z.enum(['FR', 'BE', 'TN']), city: z.string().trim().max(80).optional(), phone: z.string().trim().max(30).optional() }),
       acceptTerms: z.literal(true),
@@ -188,6 +197,8 @@ export class PublicController {
     if (promoQuote && b.expectedDiscountCents !== undefined && b.expectedDiscountCents !== promoQuote.discountCents) {
       throw new AppError(409, 'OFFRE_MODIFIEE', 'La remise a changé. Vérifiez le nouveau total avant de confirmer.');
     }
+    // Parrainage (champ distinct des codes promotionnels) : valide cote serveur ; un seul parrain, jamais d'auto-parrainage.
+    const referrer = b.referralCode ? await this.referrals.resolve(b.referralCode, b.account.email) : null;
     const trialDays = plan.trialDays;
     const tz = b.merchant.country === 'TN' ? 'Africa/Tunis' : b.merchant.country === 'BE' ? 'Europe/Brussels' : 'Europe/Paris';
     const passwordHash = await hashPassword(b.account.password);
@@ -201,6 +212,7 @@ export class PublicController {
         memberships: { create: { userId: user.id, role: 'MANAGER' } },
       } });
       const sub = await this.billing.create(user.id, merchant.id, { planId: plan.id, status: 'TRIAL', trialDays, ...(promoQuote ? { discountCents: promoQuote.discountCents, discountNote: `Code ${promoQuote.code} (${promoQuote.months} mois)` } : {}) }, tx);
+      if (referrer) await this.referrals.attach(tx, merchant.id, referrer.id, referrer.code);
       if (promoQuote) await this.promos.redeem(tx, await tx.promoCode.findUniqueOrThrow({ where: { id: promoQuote.promo.id } }), merchant.id, sub.id);
       await this.audit.log({ actorUserId: user.id, merchantId: merchant.id, action: 'merchant.self_signup', targetType: 'merchant', targetId: merchant.id, metadata: { planId: plan.id, trialDays, ...(promoQuote ? { promo: promoQuote.code } : {}) } }, tx);
       return { user, merchant };
