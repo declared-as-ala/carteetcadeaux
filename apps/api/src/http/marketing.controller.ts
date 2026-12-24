@@ -7,14 +7,17 @@ import { MailService } from '../common/mail.service';
 import { normalizeBackupCode } from '../common/crypto';
 import { PrismaService } from '../prisma.service';
 import { Access, CurrentCtx, Ctx } from '../auth/auth.guard';
-import { AUTOMATIONS, AutomationKind, MarketingService, SEGMENTS, Segment } from '../marketing/marketing.service';
+import { AUTOMATIONS, AutomationKind, MarketingService, SEGMENTS, Segment, tidy } from '../marketing/marketing.service';
+import { TemplatesService, fill } from '../marketing/templates.service';
+import { renderMail } from '../common/mail-templates';
+import { AppConfig } from '../config';
 import { idemKey } from './pro.controller';
 
-const segParams = z.object({ days: z.number().int().min(1).max(365), minVisits: z.number().int().min(1).max(100), missing: z.number().int().min(1).max(10), minDays: z.number().int().min(0).max(730), maxDays: z.number().int().min(1).max(730) }).partial();
+const segParams = z.object({ days: z.number().int().min(1).max(365), minVisits: z.number().int().min(1).max(100), missing: z.number().int().min(1).max(10), minDays: z.number().int().min(0).max(730), maxDays: z.number().int().min(1).max(730), cardIds: z.array(z.string().uuid()).max(200) }).partial();
 const campaignSchema = z.object({
   name: z.string().trim().min(2).max(80), title: z.string().trim().min(2).max(120), body: z.string().trim().min(2).max(2000),
   imageAssetId: z.string().uuid().nullable().optional(), startAt: z.string().datetime().nullable().optional(), endAt: z.string().datetime().nullable().optional(),
-  segment: z.enum(SEGMENTS), segmentParams: segParams.optional(), channel: z.enum(['EMAIL', 'IN_APP']).default('IN_APP'),
+  segment: z.enum(SEGMENTS), segmentParams: segParams.optional(), channel: z.enum(['EMAIL', 'EMAIL_ONLY', 'IN_APP']).default('IN_APP'),
 });
 const couponSchema = z.object({
   code: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{3,24}$/, 'code : 3 à 24 lettres, chiffres ou tirets'), name: z.string().trim().min(2).max(80),
@@ -31,7 +34,16 @@ export class MarketingController {
     @Inject(MarketingService) private mk: MarketingService,
     @Inject(AuditService) private audit: AuditService,
     @Inject(MailService) private mail: MailService,
+    @Inject(TemplatesService) private tpl: TemplatesService,
+    @Inject('CONFIG') private cfg: AppConfig,
   ) {}
+
+  /** Variables controlees : inconnues refusees ; passage entre crochets a completer refuse ; echeance exigee si {{endDate}} est utilisee. */
+  private checkContent(title: string, body: string, endAt?: Date | null) {
+    const errors = this.tpl.check('M_FREE', title, body);
+    if (errors.length) throw new AppError(400, 'MESSAGE_INVALIDE', errors.join(' '), { errors });
+    if (/\{\{\s*endDate\s*\}\}/.test(`${title}${body}`) && !endAt) throw new AppError(400, 'ECHEANCE_MANQUANTE', 'Ce message utilise {{endDate}} : renseignez la date de fin réelle de l’offre (jamais inventée), ou retirez la variable.');
+  }
 
   private async mine(ctx: Ctx, id: string) {
     const c = await this.prisma.campaign.findFirst({ where: { id, merchantId: ctx.merchantId! } });
@@ -51,18 +63,25 @@ export class MarketingController {
   /** Taille de l'audience (consentement inclus) avant envoi. */
   @Post('manager/campaigns/audience') @Access('manager') @HttpCode(200)
   async audience(@CurrentCtx() ctx: Ctx, @Body() body: unknown) {
-    const b = parse(z.object({ segment: z.enum(SEGMENTS), segmentParams: segParams.optional() }), body);
+    const b = parse(z.object({ segment: z.enum(SEGMENTS), segmentParams: segParams.optional(), channel: z.enum(['EMAIL', 'EMAIL_ONLY', 'IN_APP']).optional() }), body);
     const [list, total] = await Promise.all([
-      this.mk.recipients(ctx.merchantId!, b.segment, b.segmentParams ?? {}),
+      this.mk.recipients(ctx.merchantId!, b.segment, { ...(b.segmentParams ?? {}), emailOnly: b.channel === 'EMAIL_ONLY' }),
       this.prisma.loyaltyCard.count({ where: { merchantId: ctx.merchantId!, status: 'ACTIVE' } }),
     ]);
     const consenting = await this.prisma.loyaltyCard.count({ where: { merchantId: ctx.merchantId!, status: 'ACTIVE', marketingConsent: true } });
-    return { recipients: list.length, consenting, totalCards: total };
+    const selIds = b.segment === 'CARDS' ? (b.segmentParams?.cardIds ?? []) : null;
+    const scope = { merchantId: ctx.merchantId!, status: 'ACTIVE' as const, ...(selIds ? { id: { in: selIds } } : {}) };
+    const [inScope, consentingInScope] = await Promise.all([this.prisma.loyaltyCard.count({ where: scope }), this.prisma.loyaltyCard.count({ where: { ...scope, marketingConsent: true } })]);
+    // Motifs d'exclusion presentes AVANT confirmation : sans accord aux offres, adresse non verifiee (e-mail seul), hors segment.
+    const unverified = b.channel === 'EMAIL_ONLY' ? await this.prisma.loyaltyCard.count({ where: { ...scope, marketingConsent: true, user: { emailVerifiedAt: null } } }) : 0;
+    return { recipients: list.length, consenting, totalCards: total, selected: selIds ? inScope : null, excluded: { noConsent: inScope - consentingInScope, emailNotVerified: unverified, outsideSegment: Math.max(0, consentingInScope - unverified - list.length) } };
   }
 
   @Post('manager/campaigns') @Access('manager') @HttpCode(201)
   async create(@CurrentCtx() ctx: Ctx, @Body() body: unknown) {
     const b = parse(campaignSchema, body);
+    const errs = this.tpl.check('M_FREE', b.title, b.body);
+    if (errs.length) throw new AppError(400, 'MESSAGE_INVALIDE', errs.join(' '), { errors: errs });
     await this.checkImage(ctx, b.imageAssetId);
     const c = await this.prisma.campaign.create({ data: { ...b, segmentParams: (b.segmentParams ?? {}) as Prisma.InputJsonValue, startAt: toDate(b.startAt), endAt: toDate(b.endAt), merchantId: ctx.merchantId!, createdById: ctx.user.id } });
     await this.audit.log({ actorUserId: ctx.user.id, merchantId: ctx.merchantId, action: 'campaign.created', targetType: 'campaign', targetId: c.id });
@@ -79,6 +98,25 @@ export class MarketingController {
   }
 
   /** Envoi de test : uniquement a l'adresse du gerant connecte (aucun client). */
+  /** Apercu mobile/ordinateur avec donnees fictives (le prenom et les passages restants sont remplaces par des exemples). */
+  @Post('manager/campaigns/preview') @Access('manager') @HttpCode(200)
+  preview(@CurrentCtx() ctx: Ctx, @Body() body: unknown) {
+    const b = parse(z.object({ title: z.string().max(120), body: z.string().max(2000), endAt: z.string().datetime().nullable().optional(), lang: z.enum(['fr', 'en', 'ar']).default('fr') }), body);
+    const vars = { firstName: 'Lina', merchantName: ctx.merchant!.name, remaining: b.lang === 'ar' ? 'زيارة واحدة' : b.lang === 'en' ? 'one visit' : 'un passage', reward: 'votre cadeau', endDate: b.endAt ? new Intl.DateTimeFormat(b.lang === 'ar' ? 'ar-TN' : b.lang === 'en' ? 'en-GB' : 'fr-FR', { dateStyle: 'long', timeZone: ctx.merchant!.timezone }).format(new Date(b.endAt)) : '' };
+    const m = renderMail({ subject: tidy(fill(b.title, vars)), eyebrow: ctx.merchant!.name, title: tidy(fill(b.title, vars)), paragraphs: tidy(fill(b.body, vars)).split(/\n+/).filter(Boolean), brandColor: ctx.merchant!.primaryColor, lang: b.lang,
+      cta: { label: ({ fr: 'Voir ma carte', en: 'See my card', ar: 'عرض بطاقتي' })[b.lang], url: `${this.cfg.publicBaseUrl}/mes-cartes` }, footnote: `Vous recevez ce message car vous avez accepté les offres de ${ctx.merchant!.name}. Se désinscrire : ${this.cfg.publicBaseUrl}/desinscription` }, this.cfg.publicBaseUrl);
+    const errors = this.tpl.check('M_FREE', b.title, b.body);
+    return { subject: m.subject, html: m.html, errors, endDateMissing: /\{\{\s*endDate\s*\}\}/.test(`${b.title}${b.body}`) && !b.endAt, dir: b.lang === 'ar' ? 'rtl' : 'ltr' };
+  }
+
+  /** Etat reel des envois d'une campagne : acceptes, en echec, ignores (plafond hebdomadaire). Distinction « accepte » / « livre » : seul « accepte » est connu. */
+  @Get('manager/campaigns/:id/report') @Access('manager')
+  async report(@CurrentCtx() ctx: Ctx, @Param('id', ParseUUIDPipe) id: string) {
+    await this.mine(ctx, id);
+    const g = await this.prisma.campaignDelivery.groupBy({ by: ['status'], where: { campaignId: id }, _count: true });
+    return { counts: Object.fromEntries(g.map((x) => [x.status, x._count])), note: '« SENT » = accepté par le service d’envoi (pas une preuve de réception).' };
+  }
+
   @Post('manager/campaigns/:id/test') @Access('manager') @HttpCode(200)
   async test(@CurrentCtx() ctx: Ctx, @Param('id', ParseUUIDPipe) id: string) {
     const c = await this.mine(ctx, id);
@@ -91,6 +129,7 @@ export class MarketingController {
     const { at } = parse(z.object({ at: z.string().datetime() }), body);
     const c = await this.mine(ctx, id);
     if (c.status !== 'DRAFT') throw new AppError(409, 'CAMPAGNE_FIGEE', 'Seul un brouillon peut être programmé.');
+    this.checkContent(c.title, c.body, c.endAt);
     if (new Date(at) < new Date(Date.now() - 60_000)) throw new AppError(400, 'DATE_PASSEE', 'Choisissez une date future.');
     if (ctx.merchant!.status !== 'ACTIVE') throw new AppError(409, 'COMMERCE_NON_ACTIF', 'Le commerce doit être actif pour programmer une campagne.');
     await this.prisma.campaign.update({ where: { id }, data: { status: 'SCHEDULED', scheduledAt: new Date(at) } });
@@ -102,6 +141,7 @@ export class MarketingController {
   async publish(@CurrentCtx() ctx: Ctx, @Param('id', ParseUUIDPipe) id: string) {
     const c = await this.mine(ctx, id);
     if (!['DRAFT', 'SCHEDULED'].includes(c.status)) throw new AppError(409, 'CAMPAGNE_FIGEE', 'Cette campagne ne peut plus être envoyée.');
+    this.checkContent(c.title, c.body, c.endAt);
     if (ctx.merchant!.status !== 'ACTIVE') throw new AppError(409, 'COMMERCE_NON_ACTIF', 'Le commerce doit être actif pour envoyer une campagne.');
     await this.audit.log({ actorUserId: ctx.user.id, merchantId: ctx.merchantId, action: 'campaign.published', targetType: 'campaign', targetId: id });
     return this.mk.sendCampaign(id);
@@ -137,13 +177,14 @@ export class MarketingController {
     return (Object.keys(AUTOMATIONS) as AutomationKind[]).map((kind) => {
       const r = rows.find((x) => x.kind === kind);
       const d = AUTOMATIONS[kind];
-      return { kind, enabled: r?.enabled ?? false, delayDays: r?.delayDays ?? d.delayDays, title: r?.title ?? d.title, body: r?.body ?? d.body, channel: r?.channel ?? 'IN_APP', service: d.service };
+      return { kind, managedBy: kind === 'INACTIVE' ? 'inactivity' : null, enabled: r?.enabled ?? false, delayDays: r?.delayDays ?? d.delayDays, title: r?.title ?? d.title, body: r?.body ?? d.body, channel: r?.channel ?? 'IN_APP', service: d.service };
     });
   }
 
   @Patch('manager/automations/:kind') @Access('manager')
   async setAutomation(@CurrentCtx() ctx: Ctx, @Param('kind') kind: string, @Body() body: unknown) {
     if (!(kind in AUTOMATIONS)) throw new AppError(404, 'AUTOMATISATION_INCONNUE', 'Automatisation inconnue.');
+    if (kind === 'INACTIVE') throw new AppError(409, 'GEREE_AILLEURS', 'La relance des clients inactifs se règle dans « Relance inactifs » (une seule règle, un seul historique).');
     const d = AUTOMATIONS[kind as AutomationKind];
     const b = parse(z.object({ enabled: z.boolean(), delayDays: z.number().int().min(0).max(365), title: z.string().trim().min(2).max(120), body: z.string().trim().min(2).max(1000), channel: z.enum(['EMAIL', 'IN_APP']) }).partial(), body);
     await this.prisma.automation.upsert({
@@ -228,7 +269,7 @@ export class MarketingController {
       ALL: 'Tous les clients ayant accepté les communications.', NEW: 'Cartes créées depuis moins de N jours (30 par défaut).',
       REGULAR: 'Au moins N passages validés sur les 90 derniers jours (3 par défaut).', INACTIVE: 'Aucun passage depuis N jours (30 par défaut).',
       NEAR_REWARD: 'Il manque au plus N tampons avant le cadeau (2 par défaut).', REWARD_AVAILABLE: 'Au moins un cadeau disponible non utilisé.',
-      LAST_VISIT: 'Dernier passage il y a entre « min » et « max » jours.',
+      LAST_VISIT: 'Dernier passage il y a entre « min » et « max » jours.', CARDS: 'Clients sélectionnés manuellement (les restrictions d’envoi s’appliquent toujours).',
     };
     return SEGMENTS.map((s) => ({ segment: s, description: d[s] }));
   }

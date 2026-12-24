@@ -25,7 +25,7 @@ export default function Relance() {
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const load = useCallback(() => api<State>('/v1/manager/inactivity').then((x) => { setS(x); setIncludeExisting(x.includeExisting); }).catch(() => undefined), []);
   useEffect(() => { load(); }, [load]);
-  async function set(body: Record<string, boolean>, ok: string) {
+  async function set(body: Record<string, boolean | number>, ok: string) {
     setBusy(true); setMsg(null);
     try { await api('/v1/manager/inactivity', { method: 'PUT', body }); setMsg({ ok: true, t: ok }); await load(); } catch (e) { setMsg({ ok: false, t: e instanceof ApiError ? e.message : 'Erreur' }); } finally { setBusy(false); }
   }
@@ -46,6 +46,11 @@ export default function Relance() {
           <div className="rounded-2xl bg-paper p-3 sm:col-span-2"><dt className="text-xs font-bold uppercase text-muted">Exclus</dt>
             <dd className="mt-1 text-sm">{a.excluded.noConsent} sans accord offres · {a.excluded.emailNotVerified} e-mail non vérifié · {a.excluded.alreadyReminded} déjà relancés{a.excluded.inactiveBeforeActivation ? ` · ${a.excluded.inactiveBeforeActivation} inactifs avant l’activation` : ''}</dd></div>
         </dl>
+        <div className="mt-4 flex flex-wrap items-end gap-3"><div><label className="label" htmlFor="rd">Délai d’inactivité avant relance</label>
+          <select id="rd" className="field" value={[15, 30, 45, 60].includes(s.days) ? String(s.days) : 'custom'} disabled={busy} onChange={(e) => { if (e.target.value !== 'custom') set({ days: Number(e.target.value) }, `Relance après ${e.target.value} jours sans achat.`); }}>
+            {[15, 30, 45, 60].map((n) => <option key={n} value={n}>{n} jours</option>)}<option value="custom">Personnalisé{![15, 30, 45, 60].includes(s.days) ? ` (${s.days} j)` : ''}</option></select></div>
+          <div><label className="label" htmlFor="rc">Délai personnalisé (jours)</label><input id="rc" type="number" min={7} max={365} className="field w-28" defaultValue={s.days} key={s.days} onBlur={(e) => { const n = Number(e.target.value); if (n >= 7 && n <= 365 && n !== s.days) set({ days: n }, `Relance après ${n} jours sans achat.`); }} /></div>
+          <p className="hint max-w-md">Un seul rappel par période d’inactivité ; un achat remet le compteur à zéro.</p></div>
         {!s.enabled ? (
           <div className="mt-4 space-y-3">
             <label className="flex items-start gap-3 text-sm"><input type="checkbox" className="mt-0.5 h-5 w-5 accent-[var(--brand)]" checked={includeExisting} onChange={(e) => setIncludeExisting(e.target.checked)} /><span>Inclure aussi les clients <strong>déjà inactifs</strong> à l’activation ({a.eligible + a.excluded.inactiveBeforeActivation} personne(s)). Sans cette case, seuls ceux qui deviennent inactifs après l’activation sont relancés : aucun envoi rétroactif.</span></label>

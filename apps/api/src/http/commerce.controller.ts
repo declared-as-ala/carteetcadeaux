@@ -135,10 +135,12 @@ export class CommerceController {
     if (lang !== 'fr') throw new AppError(400, 'LANGUE_NON_GENEREE', 'Le brouillon automatique est préparé en français : rédigez ou faites traduire la version validée pour cette langue.');
     const s = await this.settings();
     const v = (k: string, what: string) => (String(s[k] ?? '').trim() ? String(s[k]) : TODO(what));
-    const plans = await this.prisma.plan.findMany({ where: { active: true, isPublic: true, interval: 'MONTHLY' }, orderBy: { sortOrder: 'asc' } });
+    const plans = await this.prisma.plan.findMany({ where: { active: true, isPublic: true }, orderBy: { sortOrder: 'asc' } });
+    const retention = await this.prisma.platformSetting.findUnique({ where: { key: 'pay.proofRetentionDays' } });
+    const proofDays = Number.isInteger(Number(retention?.value)) && Number(retention?.value) > 0 ? Number(retention?.value) : 365;
     const price = (p: { priceCents: number; currency: string }) => (p.currency === 'TND' ? `${p.priceCents / 1000} DT` : `${p.priceCents / 100} €`);
-    const prices = plans.length ? plans.map((p) => `${p.name} : ${price(p)} par mois (${p.currency})`).join(' ; ') : TODO('tarifs en vigueur');
-    const trial = typeof s['trial.days'] === 'number' ? s['trial.days'] : 3;
+    const prices = plans.length ? plans.map((p) => `${p.name} : ${price(p)} ${p.periodMonths > 1 ? `pour ${p.periodMonths} mois` : 'par mois'} (${p.currency})`).join(' ; ') : TODO('tarifs en vigueur');
+    const trial = plans.find((p) => p.periodMonths >= 3)?.trialDays ?? (typeof s['trial.days'] === 'number' ? s['trial.days'] : 3);
     const contact = [s['contact.email'] ? `E-mail : ${s['contact.email']}` : TODO('e-mail de contact'), s['contact.phone'] ? `Téléphone : ${s['contact.phone']}` : null, s['contact.address'] ? `Adresse : ${s['contact.address']}` : null].filter(Boolean).join('\n');
     const T: Record<Doc, string> = {
       mentions: `MENTIONS LÉGALES — BROUILLON À VALIDER PAR UN PROFESSIONNEL DU DROIT
@@ -166,10 +168,12 @@ Carte & Cadeaux est une plateforme de cartes de fidélité numériques : un comm
 Le commerce définit son programme, ses conditions et valide les achats. Le client détient sa carte (un compte avec une adresse e-mail vérifiée). La plateforme fournit l’outil ; elle ne vend pas les produits du commerce.
 
 3. Essai et tarifs
-L’essai gratuit est de ${trial} jours, décompté à partir de l’ouverture effective du programme. Tarifs en vigueur : ${prices}. Les tarifs dépendent du pays de facturation du commerce, sans conversion automatique.
+L’essai gratuit est de ${trial} jours (${trial * 24} heures), décompté une seule fois à partir de l’ouverture effective du programme ; aucune somme n’est due pendant l’essai. Deux durées sont proposées, réglées d’avance : 3 mois ou 12 mois (la formule annuelle comprend douze mois d’accès pour le prix de dix mensualités, soit deux mois offerts, sans jamais créditer quatorze mois). Tarifs en vigueur : ${prices}. Les tarifs dépendent du pays de facturation du commerce, indépendamment de la langue, sans conversion automatique. Les abonnements souscrits avant ces formules conservent leurs conditions.
 
 4. Règlement
-Le règlement est manuel (virement ou autre moyen convenu avec l’équipe) ; il n’y a aucun prélèvement automatique. ${TODO('modalités de facturation, délais de paiement et conséquences d’un impayé')}
+Le règlement est manuel, d’avance, par l’un des moyens proposés dans l’espace du commerce selon son pays de facturation ; il n’y a aucun prélèvement automatique. Le service est activé après rapprochement du règlement reçu : un justificatif seul ne prouve pas le paiement. Au renouvellement, le commerce choisit la durée suivante, qui s’ajoute à la fin de ses droits acquis ; un changement de formule ne donne jamais un second essai. Sans règlement, le service passe en attente de paiement et les cartes, clients et cadeaux sont conservés. ${TODO('délais de paiement, remboursements et conséquences détaillées d’un impayé')}
+
+Parrainage : un commerce peut parrainer un nouveau commerce ; dès le premier règlement validé du parrainé, le parrain gagne un mois calendaire de service supplémentaire (prolongation de service, sans encaissement). ${TODO('conditions et plafonds éventuels du parrainage')}
 
 5. Résiliation
 ${TODO('conditions et préavis de résiliation, sort des données après résiliation')}
@@ -200,6 +204,10 @@ Le consentement aux offres est donné et retiré commerce par commerce, depuis l
 Un commerce ne voit que les clients de son propre programme, et jamais l’adresse e-mail dans l’interface de validation.
 
 6. Prestataires et pays
+Règlements : pour valider un règlement, la plateforme conserve sa référence, son montant, sa date, la référence d’opération et, si le commerce l’a fournie, une pièce justificative (PDF, JPG ou PNG) accessible au seul Super Admin et supprimée après ${proofDays} jours. Aucun code PIN ni code reçu par SMS n’est demandé ; aucune coordonnée de carte bancaire n’est conservée.
+
+Parrainage : le lien de parrainage relie deux commerces ; aucune coordonnée du filleul n’est communiquée au parrain.
+
 Prestataires : ${v('legal.processors', 'prestataires et sous-traitants')}
 Hébergement : ${v('legal.hosting', 'hébergeur et pays d’hébergement')}
 

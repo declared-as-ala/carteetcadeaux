@@ -88,7 +88,7 @@ export class CommsController {
 
   // ================================================================================== Gerant : relance des clients inactifs
   private async settings(merchantId: string) {
-    return (await this.prisma.inactivityReminder.findUnique({ where: { merchantId } })) ?? { enabled: false, paused: false, includeExisting: false, enabledAt: null };
+    return (await this.prisma.inactivityReminder.findUnique({ where: { merchantId } })) ?? { enabled: false, paused: false, includeExisting: false, enabledAt: null, days: 30 };
   }
 
   @Get('manager/inactivity') @Access('manager')
@@ -99,14 +99,14 @@ export class CommsController {
     const m = await this.prisma.merchant.findUniqueOrThrow({ where: { id: ctx.merchantId! }, select: { status: true } });
     return {
       enabled: s.enabled, paused: s.paused, includeExisting: s.includeExisting, enabledAt: s.enabledAt, merchantActive: m.status === 'ACTIVE',
-      days: 30, audience, history, templates, vars: TEMPLATE_DEFS.INACTIVITY.vars,
+      days: s.days ?? 30, audience, history, templates, vars: TEMPLATE_DEFS.INACTIVITY.vars,
       note: 'La relance est envoyée une seule fois par période d’inactivité, uniquement aux clients ayant accepté vos offres et ayant une adresse e-mail vérifiée. Un lien de désinscription est inclus.',
     };
   }
 
   @Put('manager/inactivity') @Access('manager')
   async update(@CurrentCtx() ctx: Ctx, @Body() body: unknown) {
-    const b = parse(z.object({ enabled: z.boolean().optional(), paused: z.boolean().optional(), includeExisting: z.boolean().optional() }), body);
+    const b = parse(z.object({ enabled: z.boolean().optional(), paused: z.boolean().optional(), includeExisting: z.boolean().optional(), days: z.number().int().min(7).max(365).optional() }), body);
     const cur = await this.prisma.inactivityReminder.findUnique({ where: { merchantId: ctx.merchantId! } });
     const turningOn = b.enabled === true && !cur?.enabled;
     const data = { ...b, ...(turningOn ? { enabledAt: new Date(), paused: false } : {}) };
@@ -134,6 +134,24 @@ export class CommsController {
 
   @Post('manager/inactivity/template/:lang/test') @Access('manager') @HttpCode(200)
   mTest(@CurrentCtx() ctx: Ctx, @Param('lang') l: string) { return this.sendTest(ctx.merchantId!, 'INACTIVITY', this.lang(l), ctx.user.email, [ctx.user.email], ctx.user.id); }
+
+  // ================================================================================== Gerant : modeles de messages (campagnes)
+  private mkey(k: string): TemplateKey {
+    if (!this.tpl.isKey(k) || !TEMPLATE_DEFS[k].merchantEditable) throw new AppError(404, 'MODELE_INCONNU', 'Modèle inconnu.');
+    return k;
+  }
+  @Get('manager/message-templates') @Access('manager')
+  messageTemplates(@CurrentCtx() ctx: Ctx) { return this.tpl.list(ctx.merchantId!, ['M_MISSED', 'M_ONE_LEFT', 'M_REWARD', 'M_NEWS', 'M_OFFER', 'M_FREE']); }
+  @Put('manager/message-templates/:key/:lang') @Access('manager')
+  mtSave(@CurrentCtx() ctx: Ctx, @Param('key') k: string, @Param('lang') l: string, @Body() body: unknown) { const b = parse(tplBody, body); return this.tpl.saveDraft(ctx.merchantId!, this.mkey(k), this.lang(l), b.subject, b.body); }
+  @Post('manager/message-templates/:key/:lang/publish') @Access('manager') @HttpCode(200)
+  async mtPublish(@CurrentCtx() ctx: Ctx, @Param('key') k: string, @Param('lang') l: string) { const r = await this.tpl.publish(ctx.merchantId!, this.mkey(k), this.lang(l)); await this.audit.log({ actorUserId: ctx.user.id, merchantId: ctx.merchantId, action: 'email_template.published', metadata: { key: k, lang: l } }); return r; }
+  @Post('manager/message-templates/:key/:lang/restore') @Access('manager') @HttpCode(200)
+  mtRestore(@CurrentCtx() ctx: Ctx, @Param('key') k: string, @Param('lang') l: string) { return this.tpl.restore(ctx.merchantId!, this.mkey(k), this.lang(l)); }
+  @Post('manager/message-templates/:key/:lang/preview') @Access('manager') @HttpCode(200)
+  mtPreview(@CurrentCtx() ctx: Ctx, @Param('key') k: string, @Param('lang') l: string, @Body() body: unknown) { return this.preview(ctx.merchantId!, this.mkey(k), this.lang(l), body, ctx.merchant!.primaryColor); }
+  @Post('manager/message-templates/:key/:lang/test') @Access('manager') @HttpCode(200)
+  mtTest(@CurrentCtx() ctx: Ctx, @Param('key') k: string, @Param('lang') l: string) { return this.sendTest(ctx.merchantId!, this.mkey(k), this.lang(l), ctx.user.email, [ctx.user.email], ctx.user.id); }
 
   /** Langues disponibles (utile pour l'interface). */
   static readonly LANGS = LANGS;

@@ -5,13 +5,13 @@ const country = (page: import('@playwright/test').Page) => page.getByRole('group
 
 test('Tunisie puis Europe : pays, offre, devise, prix et URL changent ensemble, et survivent à l’actualisation', async ({ page }) => {
   await page.goto('/tarifs?zone=tn');
-  await page.locator('a[href*="country=TN"][href*="plan="]').click();
+  await page.locator('a[href*="country=TN"][href*="plan="]').first().click();
   await expect(page).toHaveURL(/country=TN/);
   await expect(country(page)).toContainText('Tunisie');
   await expect(page.getByTestId('signup-summary')).toContainText('DT');
   // Retour sur les tarifs dans le MÊME navigateur (brouillon mémorisé = Tunisie) puis offre Europe.
   await page.goto('/tarifs?zone=eu');
-  await page.locator('a[href*="country=FR"][href*="plan="]').click();
+  await page.locator('a[href*="country=FR"][href*="plan="]').first().click();
   await expect(page).toHaveURL(/country=FR/);
   await expect(country(page)).toContainText('Europe');
   await expect(page.getByTestId('signup-summary')).toContainText('€');
@@ -27,14 +27,14 @@ test('Tunisie puis Europe : pays, offre, devise, prix et URL changent ensemble, 
 
 test('Europe puis Tunisie, accès direct et changement de pays : récapitulatif actualisé', async ({ page }) => {
   await page.goto('/tarifs?zone=eu');
-  await page.locator('a[href*="country=FR"][href*="plan="]').click();
+  await page.locator('a[href*="country=FR"][href*="plan="]').first().click();
   await expect(page.getByTestId('signup-summary')).toContainText('€');
   await page.getByRole('button', { name: 'Tunisie (DT)' }).click();
   await expect(page).toHaveURL(/country=TN/);
   await expect(page.getByTestId('signup-summary')).toContainText('DT');
   await expect(page.getByRole('radio', { checked: true })).toHaveCount(1); // seule offre compatible : présélectionnée
   // Accès direct à l'URL de l'offre Tunisie dans un navigateur arabe : la langue ne détermine jamais la facturation.
-  const href = await (async () => { await page.goto('/tarifs?zone=tn'); return page.locator('a[href*="country=TN"][href*="plan="]').getAttribute('href'); })();
+  const href = await (async () => { await page.goto('/tarifs?zone=tn'); return page.locator('a[href*="country=TN"][href*="plan="]').first().getAttribute('href'); })();
   await page.context().addCookies([{ name: 'cc_lang', value: 'ar', url: page.url() }]);
   await page.goto(href!);
   await expect(page.getByTestId('signup-summary')).toContainText('DT');
@@ -42,7 +42,7 @@ test('Europe puis Tunisie, accès direct et changement de pays : récapitulatif 
 
 test('code promotionnel inconnu : message clair, aucun changement de tarif', async ({ page }) => {
   await page.goto('/tarifs?zone=eu');
-  await page.locator('a[href*="country=FR"][href*="plan="]').click();
+  await page.locator('a[href*="country=FR"][href*="plan="]').first().click();
   await page.getByText(/J’ai un code promo/).click();
   await page.getByLabel('Code promotionnel').fill('INEXISTANT');
   await page.getByRole('button', { name: 'Appliquer' }).click();

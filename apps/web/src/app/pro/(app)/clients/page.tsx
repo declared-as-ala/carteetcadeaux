@@ -14,6 +14,9 @@ export default function Clients() {
   const [rows, setRows] = useState<C[] | null>(null);
   const [top, setTop] = useState<C[]>([]);
   const [open, setOpen] = useState<string | null>(null);
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const toggle = (id: string) => setSel((x) => { const n = new Set(x); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const message = () => { try { sessionStorage.setItem('cc-msg-cards', JSON.stringify([...sel].slice(0, 200))); } catch { /* rien */ } location.assign('/pro/marketing'); };
   const load = useCallback(() => { const p = new URLSearchParams({ ...q, limit: '200' }); api<C[]>(`/v1/manager/insights/customers?${p}`).then(setRows).catch(() => setRows([])); }, [q]);
   useEffect(() => { const h = setTimeout(load, q.q ? 250 : 0); return () => clearTimeout(h); }, [load, q.q]);
   useEffect(() => { api<C[]>('/v1/manager/insights/customers?sort=visits&limit=5').then((r) => setTop(r.filter((x) => x.visits > 0))).catch(() => undefined); }, []);
@@ -31,9 +34,11 @@ export default function Clients() {
         <select className="field" aria-label="Filtre" value={q.filter} onChange={(e) => setQ({ ...q, filter: e.target.value })}><option value="all">Tous les clients</option><option value="new">Nouveaux (30 j)</option><option value="regular">Réguliers (3 visites et +)</option><option value="inactive">Inactifs : dernier achat il y a 30 jours ou plus</option><option value="never">Jamais d’achat</option><option value="reward">Cadeau disponible</option></select>
         <select className="field" aria-label="Tri" value={q.sort} onChange={(e) => setQ({ ...q, sort: e.target.value })}><option value="last">Dernière activité</option><option value="visits">Nombre de visites</option><option value="joined">Date d’inscription</option><option value="rewards">Cadeaux gagnés</option></select>
       </div>
+      {sel.size > 0 && <div className="panel mb-3 flex flex-wrap items-center justify-between gap-2 !p-3" role="status"><span className="text-sm font-semibold">{sel.size} client(s) sélectionné(s)</span><span className="flex gap-2"><button className="btn btn-primary btn-sm" onClick={message}>Envoyer un message</button><button className="btn btn-quiet btn-sm" onClick={() => setSel(new Set())}>Effacer la sélection</button></span></div>}
       {!rows ? <Loading><Skeleton className="h-64" /></Loading> : rows.length === 0 ? <EmptyState icon={<Users className="h-5 w-5" />} title="Aucun client">Aucun client ne correspond. Imprimez votre QR code pour recevoir vos premières inscriptions.</EmptyState> : (
-        <div className="panel-flush"><table className="tbl tbl-stack"><thead><tr><th>Client</th><th>Visites</th><th>Tampons</th><th>Inscription</th><th>Dernier achat validé</th><th>Cadeaux</th><th>Carte</th><th><span className="sr-only">Action</span></th></tr></thead>
+        <div className="panel-flush"><table className="tbl tbl-stack"><thead><tr><th><span className="sr-only">Sélection</span></th><th>Client</th><th>Visites</th><th>Tampons</th><th>Inscription</th><th>Dernier achat validé</th><th>Cadeaux</th><th>Carte</th><th><span className="sr-only">Action</span></th></tr></thead>
           <tbody>{rows.map((c) => <tr key={c.cardRef}>
+            <td data-label="Sélection"><input type="checkbox" className="h-5 w-5 accent-[var(--brand)]" aria-label={`Sélectionner ${c.firstName ?? c.cardRef}`} checked={sel.has(c.cardId)} onChange={() => toggle(c.cardId)} /></td>
             <td data-label="Client" className="font-semibold">{c.firstName ?? '—'}<span className="block font-mono text-xs font-normal text-muted">…{c.cardRef}</span></td>
             <td data-label="Visites" className="tnum">{c.visits}</td><td data-label="Tampons" className="tnum">{c.stampCount}</td>
             <td data-label="Inscription" className="text-sm">{day(c.joinedAt)}</td><td data-label="Dernier achat validé" className="text-sm">{c.neverPurchased ? <Badge tone="neutral">Jamais d’achat</Badge> : <>{day(c.lastPurchaseAt)}{c.inactiveDays !== null && <span className={`block text-xs ${c.inactiveDays >= 30 ? 'font-bold text-warn' : 'text-muted'}`}>{c.inactiveDays} j sans achat</span>}</>}</td>

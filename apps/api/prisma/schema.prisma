@@ -659,8 +659,11 @@ enum CampaignStatus {
 }
 
 enum Channel {
+  /// E-mail + messagerie de la carte
   EMAIL
   IN_APP
+  /// E-mail seul
+  EMAIL_ONLY
 }
 
 model Campaign {
@@ -933,6 +936,8 @@ model InactivityReminder {
   paused          Boolean   @default(false)
   /// Faux : seuls les clients devenus inactifs APRES l activation sont relances (aucun envoi retroactif).
   includeExisting Boolean   @default(false) @map("include_existing")
+  /// Delai d inactivite avant relance (15, 30, 45, 60 ou personnalise).
+  days            Int       @default(30)
   enabledAt       DateTime? @map("enabled_at")
   updatedAt       DateTime  @updatedAt @map("updated_at")
 

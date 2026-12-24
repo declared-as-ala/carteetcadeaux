@@ -75,6 +75,7 @@ export function ServeClient({ cardId, onClose }: { cardId: string; onClose: () =
             <p className="mt-1 text-sm text-muted">Dernier passage : {last ? fmtDate(last.at, tz) : 'aucun achat validé'}</p>
           </div>
           <button className="btn btn-primary btn-lg" disabled={busy || me.merchant!.status !== 'ACTIVE'} onClick={() => { setDone(null); setErr(null); setConfirm(true); }}>Valider un achat</button>
+          {me.role === 'MANAGER' && <button className="btn btn-ghost" onClick={() => { try { sessionStorage.setItem('cc-msg-cards', JSON.stringify([c.cardId])); } catch { /* rien */ } location.assign('/pro/marketing'); }}>Envoyer un message</button>}
           {c.rewards.length > 0 && (
             <section aria-labelledby="gf"><h3 id="gf" className="font-display text-lg font-bold">Remettre un cadeau</h3>
               <ul className="mt-2 space-y-2">{c.rewards.map((r, i) => (

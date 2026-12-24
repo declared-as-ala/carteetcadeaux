@@ -191,4 +191,12 @@ export const EXTRA_ROUTES = [
   r('delete', '/v1/manager/poster-colors', 'Affiche', 'manager', 'Rétablit le modèle original'),
   r('get', '/v1/pro/customers', 'Service', 'pro', 'Recherche de clients du commerce (prénom ou fin de référence)', { query: ['q'] }),
   r('patch', '/v1/manager/members/{id}/serve-from-list', 'Équipe', 'manager', 'Habilite un salarié à servir un client depuis la liste'),
+  r('get', '/v1/manager/message-templates', 'Messages', 'manager', 'Modèles de messages du commerce (6 modèles × 3 langues)'),
+  r('put', '/v1/manager/message-templates/{key}/{lang}', 'Messages', 'manager', 'Brouillon d’un modèle'),
+  r('post', '/v1/manager/message-templates/{key}/{lang}/publish', 'Messages', 'manager', 'Publie un modèle'),
+  r('post', '/v1/manager/message-templates/{key}/{lang}/restore', 'Messages', 'manager', 'Restaure le modèle par défaut'),
+  r('post', '/v1/manager/message-templates/{key}/{lang}/preview', 'Messages', 'manager', 'Aperçu d’un modèle'),
+  r('post', '/v1/manager/message-templates/{key}/{lang}/test', 'Messages', 'manager', 'Test à l’adresse du gérant'),
+  r('post', '/v1/manager/campaigns/preview', 'Marketing', 'manager', 'Aperçu d’un message avec données fictives'),
+  r('get', '/v1/manager/campaigns/{id}/report', 'Marketing', 'manager', 'État réel des envois d’une campagne'),
 ];

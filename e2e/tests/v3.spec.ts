@@ -23,7 +23,7 @@ for (const lang of ['fr', 'ar']) {
 test('pricing selection survives reload', async ({ page }) => {
   for (const [zone, country] of [['tn', 'TN'], ['eu', 'FR']]) {
     await page.goto(`/tarifs?zone=${zone}`);
-    await page.locator(`a[href*="country=${country}"][href*="plan="]`).click();
+    await page.locator(`a[href*="country=${country}"][href*="plan="]`).first().click();
     const radio = page.getByRole('radio', { checked: true });
     await expect(radio).toHaveCount(1);
     await page.reload();

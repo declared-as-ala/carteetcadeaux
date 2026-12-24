@@ -5,13 +5,16 @@ import { PrismaService } from '../prisma.service';
 
 export type Lang = 'fr' | 'en' | 'ar';
 export const LANGS: Lang[] = ['fr', 'en', 'ar'];
-export type TemplateKey = 'WELCOME' | 'TRIAL_REMINDER' | 'PAID_REMINDER' | 'QUOTE_NOTICE' | 'INACTIVITY';
+export type TemplateKey = 'WELCOME' | 'TRIAL_REMINDER' | 'PAID_REMINDER' | 'QUOTE_NOTICE' | 'INACTIVITY' | 'M_MISSED' | 'M_ONE_LEFT' | 'M_REWARD' | 'M_NEWS' | 'M_OFFER' | 'M_FREE';
 
 /**
  * Modeles d'e-mails automatiques. Le contenu (objet + texte) est modifiable ; les liens fonctionnels (bouton, lien de
  * desinscription), le pied de message et l'expediteur sont ajoutes par le systeme et ne sont JAMAIS editables.
  * Les messages de SERVICE (bienvenue, rappel d'essai, devis) se distinguent des messages PROMOTIONNELS (relance d'inactivite).
  */
+/** Variables des messages de commerce : toutes reelles (jamais d'echeance ni de rendez-vous invente). */
+const MSG_VARS = { firstName: 'Prénom du client (facultatif)', merchantName: 'Nom du commerce', remaining: 'Passages restants avant le cadeau', reward: 'Cadeau du programme', endDate: 'Date de fin réelle de l’offre (à renseigner dans le message)' };
+const MSG_SAMPLE = { firstName: 'Lina', merchantName: 'Café club', remaining: 'un passage', reward: 'Un expresso offert', endDate: '31 janvier' };
 export const TEMPLATE_DEFS: Record<TemplateKey, { label: string; kind: 'service' | 'promotional'; vars: Record<string, string>; sample: Record<string, string>; merchantEditable: boolean }> = {
   WELCOME: { label: 'Bienvenue (inscription d’un commerce)', kind: 'service', merchantEditable: false,
     vars: { firstName: 'Prénom du gérant', merchantName: 'Nom du commerce', trialDays: 'Durée de l’essai (jours)' }, sample: { firstName: 'Nora', merchantName: 'Café du Port', trialDays: '3' } },
@@ -21,12 +24,18 @@ export const TEMPLATE_DEFS: Record<TemplateKey, { label: string; kind: 'service'
     vars: { merchantName: 'Nom du commerce', endDate: 'Date et heure de fin', amount: 'Montant du renouvellement', duration: 'Durée de la formule (3 ou 12 mois)' }, sample: { merchantName: 'Café du Port', endDate: '26 mars 2027 à 10:00', amount: '60 DT', duration: '3 mois' } },
   QUOTE_NOTICE: { label: 'Notification de devis d’impression', kind: 'service', merchantEditable: false,
     vars: { merchantName: 'Nom du commerce', reference: 'Référence de la demande', amount: 'Montant du devis' }, sample: { merchantName: 'Café du Port', reference: 'IMP-2026-0042', amount: '120 €' } },
+  M_MISSED: { label: 'On ne vous a pas vu depuis un moment', kind: 'promotional', merchantEditable: true, vars: MSG_VARS, sample: MSG_SAMPLE },
+  M_ONE_LEFT: { label: 'Encore un passage', kind: 'promotional', merchantEditable: true, vars: MSG_VARS, sample: MSG_SAMPLE },
+  M_REWARD: { label: 'Cadeau disponible', kind: 'promotional', merchantEditable: true, vars: MSG_VARS, sample: MSG_SAMPLE },
+  M_NEWS: { label: 'Nouveauté', kind: 'promotional', merchantEditable: true, vars: MSG_VARS, sample: MSG_SAMPLE },
+  M_OFFER: { label: 'Offre spéciale', kind: 'promotional', merchantEditable: true, vars: MSG_VARS, sample: MSG_SAMPLE },
+  M_FREE: { label: 'Message libre', kind: 'promotional', merchantEditable: true, vars: MSG_VARS, sample: MSG_SAMPLE },
   INACTIVITY: { label: 'Relance des clients inactifs', kind: 'promotional', merchantEditable: true,
     vars: { firstName: 'Prénom du client', merchantName: 'Nom du commerce', daysInactive: 'Jours depuis le dernier achat', rewardLabel: 'Cadeau du programme' }, sample: { firstName: 'Lina', merchantName: 'Café du Port', daysInactive: '34', rewardLabel: 'Un café offert' } },
 };
 
 type Def = { subject: string; body: string };
-const DEFAULTS: Record<TemplateKey, Record<Lang, Def>> = {
+const DEFAULTS: Partial<Record<TemplateKey, Record<Lang, Def>>> = {
   WELCOME: {
     fr: { subject: 'Bienvenue sur Carte & Cadeaux', body: 'Bienvenue {{firstName}} !\n\nVotre espace {{merchantName}} est créé. Votre essai gratuit de {{trialDays}} jours démarrera à l’ouverture de votre programme.\n\nConfirmez votre adresse e-mail pour pouvoir activer votre programme de fidélité.' },
     en: { subject: 'Welcome to Carte & Cadeaux', body: 'Welcome {{firstName}}!\n\nYour {{merchantName}} space has been created. Your {{trialDays}}-day free trial starts when your programme opens.\n\nPlease confirm your email address so you can activate your loyalty programme.' },
@@ -54,6 +63,38 @@ const DEFAULTS: Record<TemplateKey, Record<Lang, Def>> = {
   },
 };
 
+const MSG_DEFAULTS: Record<string, Record<Lang, Def>> = {
+  M_MISSED: {
+    fr: { subject: 'On ne vous a pas vu depuis un moment', body: 'Bonjour {{firstName}},\n\nCela fait un moment que nous ne vous avons pas vu chez {{merchantName}}. Votre carte de fidélité vous attend : il ne vous reste que {{remaining}} pour recevoir votre cadeau ({{reward}}).\n\nÀ bientôt !' },
+    en: { subject: 'We haven’t seen you for a while', body: 'Hello {{firstName}},\n\nIt has been a while since we saw you at {{merchantName}}. Your loyalty card is waiting: only {{remaining}} left to get your reward ({{reward}}).\n\nSee you soon!' },
+    ar: { subject: 'لم نرك منذ مدة', body: 'مرحبًا {{firstName}}،\n\nمرّت مدة منذ آخر زيارة لك إلى {{merchantName}}. بطاقة الوفاء بانتظارك: لم يبقَ لك سوى {{remaining}} لتحصل على هديتك ({{reward}}).\n\nإلى لقاء قريب!' },
+  },
+  M_ONE_LEFT: {
+    fr: { subject: 'Encore un passage !', body: 'Bonjour {{firstName}},\n\nIl ne vous reste que {{remaining}} chez {{merchantName}} pour recevoir votre cadeau ({{reward}}).' },
+    en: { subject: 'Almost there!', body: 'Hello {{firstName}},\n\nOnly {{remaining}} left at {{merchantName}} to get your reward ({{reward}}).' },
+    ar: { subject: 'بقيت زيارة واحدة!', body: 'مرحبًا {{firstName}}،\n\nلم يبقَ لك سوى {{remaining}} لدى {{merchantName}} لتحصل على هديتك ({{reward}}).' },
+  },
+  M_REWARD: {
+    fr: { subject: 'Votre cadeau est disponible', body: 'Bonjour {{firstName}},\n\nVotre cadeau ({{reward}}) vous attend chez {{merchantName}}. Présentez votre carte lors de votre prochaine visite.' },
+    en: { subject: 'Your reward is available', body: 'Hello {{firstName}},\n\nYour reward ({{reward}}) is waiting at {{merchantName}}. Show your card on your next visit.' },
+    ar: { subject: 'هديتك متاحة', body: 'مرحبًا {{firstName}}،\n\nهديتك ({{reward}}) بانتظارك لدى {{merchantName}}. اعرض بطاقتك في زيارتك القادمة.' },
+  },
+  M_NEWS: {
+    fr: { subject: 'Du nouveau chez {{merchantName}}', body: 'Bonjour {{firstName}},\n\n[Décrivez votre nouveauté ici.]' },
+    en: { subject: 'News from {{merchantName}}', body: 'Hello {{firstName}},\n\n[Describe your news here.]' },
+    ar: { subject: 'جديد لدى {{merchantName}}', body: 'مرحبًا {{firstName}}،\n\n[صف الجديد هنا.]' },
+  },
+  M_OFFER: {
+    fr: { subject: 'Une offre spéciale chez {{merchantName}}', body: 'Bonjour {{firstName}},\n\n[Décrivez votre offre spéciale et ses conditions ici.]' },
+    en: { subject: 'A special offer at {{merchantName}}', body: 'Hello {{firstName}},\n\n[Describe your special offer and its conditions here.]' },
+    ar: { subject: 'عرض خاص لدى {{merchantName}}', body: 'مرحبًا {{firstName}}،\n\n[صف عرضك الخاص وشروطه هنا.]' },
+  },
+  M_FREE: {
+    fr: { subject: 'Un message de {{merchantName}}', body: 'Bonjour {{firstName}},\n\n[Rédigez votre message ici.]' },
+    en: { subject: 'A message from {{merchantName}}', body: 'Hello {{firstName}},\n\n[Write your message here.]' },
+    ar: { subject: 'رسالة من {{merchantName}}', body: 'مرحبًا {{firstName}}،\n\n[اكتب رسالتك هنا.]' },
+  },
+};
 const VAR_RE = /\{\{\s*([a-zA-Z]+)\s*\}\}/g;
 const used = (t: string) => [...t.matchAll(VAR_RE)].map((m) => m[1]);
 const esc = (s: unknown) => String(s ?? '');
@@ -63,7 +104,7 @@ export const fill = (t: string, vars: Record<string, string | number | undefined
 export class TemplatesService {
   constructor(@Inject(PrismaService) private prisma: PrismaService) {}
 
-  defaults(key: TemplateKey, lang: Lang): Def { return DEFAULTS[key][lang] ?? DEFAULTS[key].fr; }
+  defaults(key: TemplateKey, lang: Lang): Def { const t = (DEFAULTS as Record<string, Record<Lang, Def>>)[key] ?? MSG_DEFAULTS[key]; return t[lang] ?? t.fr; }
   isKey(k: string): k is TemplateKey { return k in TEMPLATE_DEFS; }
   isLang(l: string): l is Lang { return (LANGS as string[]).includes(l); }
 
@@ -78,6 +119,7 @@ export class TemplatesService {
     if (!subject.trim() || subject.length > 140) errors.push('L’objet est obligatoire (140 caractères maximum).');
     if (!body.trim() || body.length > 4000) errors.push('Le texte est obligatoire (4 000 caractères maximum).');
     if (/<[a-z!/][^>]*>/i.test(`${subject}${body}`)) errors.push('Les balises HTML ne sont pas autorisées.');
+    if (key.startsWith('M_') && /\[[^\]]*\]/.test(`${subject}${body}`)) errors.push('Il reste un passage entre crochets à compléter : remplacez-le par votre texte avant d’enregistrer.');
     if (/(https?:\/\/|www\.)/i.test(body)) errors.push('Les liens ne sont pas autorisés dans le texte : le bouton et le lien de désinscription sont ajoutés automatiquement.');
     return errors;
   }

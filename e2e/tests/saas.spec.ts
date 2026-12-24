@@ -155,7 +155,7 @@ test.describe('Commerçant et client', () => {
   test('inscription autonome d’un commerce jusqu’au parcours de démarrage', async ({ page }) => {
     await resetLimits();
     await page.goto('/inscription');
-    await page.getByRole('radio', { name: /20/ }).check();
+    await page.getByRole('radio', { name: /60/ }).check();
     await page.getByRole('button', { name: 'Continuer' }).click();
     const id = uniq();
     await page.getByLabel('Prénom').fill('Nora'); await page.getByLabel('Nom', { exact: true }).fill('Test');

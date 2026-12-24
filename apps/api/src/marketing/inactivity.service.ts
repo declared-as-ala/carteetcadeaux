@@ -33,10 +33,10 @@ export class InactivityService {
   /** Cartes eligibles du commerce (ou d'une seule carte, pour la reverification avant envoi). */
   private eligibleSql(merchantId: string, cardId?: string) {
     return Prisma.sql`
-      WITH m AS (SELECT m.id, m.timezone, r.include_existing, r.enabled_at FROM merchants m JOIN inactivity_reminders r ON r.merchant_id = m.id
+      WITH m AS (SELECT m.id, m.timezone, r.include_existing, r.enabled_at, r.days FROM merchants m JOIN inactivity_reminders r ON r.merchant_id = m.id
                  WHERE m.id = ${merchantId}::uuid AND m.status = 'ACTIVE' AND r.enabled AND NOT r.paused),
       lp AS (
-        SELECT c.id AS card_id, c.user_id, u.email, u.first_name, u.locale, p.reward_label AS reward, m.timezone, m.include_existing, m.enabled_at,
+        SELECT c.id AS card_id, c.user_id, u.email, u.first_name, u.locale, p.reward_label AS reward, m.timezone, m.include_existing, m.enabled_at, m.days AS gap,
           (SELECT max(o.created_at) FROM loyalty_operations o WHERE o.card_id = c.id AND o.type = 'PURCHASE'
              AND NOT EXISTS (SELECT 1 FROM loyalty_operations r2 WHERE r2.reverses_operation_id = o.id)) AS last_at
         FROM loyalty_cards c JOIN users u ON u.id = c.user_id JOIN loyalty_programs p ON p.id = c.program_id, m
@@ -49,14 +49,15 @@ export class InactivityService {
         to_char(last_at AT TIME ZONE 'UTC', 'YYYYMMDDHH24MISSMS') AS cycle
       FROM lp
       WHERE last_at IS NOT NULL
-        AND (now() AT TIME ZONE timezone)::date - (last_at AT TIME ZONE 'UTC' AT TIME ZONE timezone)::date >= ${INACTIVITY_DAYS}::int
-        AND (include_existing OR enabled_at IS NULL OR last_at + make_interval(days => ${INACTIVITY_DAYS}::int) >= enabled_at)
+        AND (now() AT TIME ZONE timezone)::date - (last_at AT TIME ZONE 'UTC' AT TIME ZONE timezone)::date >= gap
+        AND (include_existing OR enabled_at IS NULL OR last_at + make_interval(days => gap) >= enabled_at)
         AND NOT EXISTS (SELECT 1 FROM inactivity_deliveries d WHERE d.card_id = lp.card_id AND d.cycle_key = to_char(last_at AT TIME ZONE 'UTC', 'YYYYMMDDHH24MISSMS') AND d.status <> 'PENDING')
       ORDER BY last_at LIMIT 500`;
   }
 
   /** Audience eligible et clients exclus (avec le motif), pour l'apercu avant activation. */
   async audience(merchantId: string) {
+    const days = (await this.prisma.inactivityReminder.findUnique({ where: { merchantId }, select: { days: true } }))?.days ?? INACTIVITY_DAYS;
     const [a] = await this.prisma.$queryRaw<{ inactive: bigint; eligible: bigint; no_consent: bigint; unverified: bigint; reminded: bigint; before: bigint }[]>`
       WITH lp AS (
         SELECT c.id, c.marketing_consent AS consent, (u.email_verified_at IS NOT NULL) AS verified, c.created_at,
@@ -67,14 +68,14 @@ export class InactivityService {
       rem AS (SELECT include_existing, enabled_at FROM inactivity_reminders WHERE merchant_id = ${merchantId}::uuid),
       x AS (SELECT lp.*, ((now() AT TIME ZONE mm.timezone)::date - (lp.last_at AT TIME ZONE 'UTC' AT TIME ZONE mm.timezone)::date) AS days,
               EXISTS (SELECT 1 FROM inactivity_deliveries d WHERE d.card_id = lp.id AND d.cycle_key = to_char(lp.last_at AT TIME ZONE 'UTC', 'YYYYMMDDHH24MISSMS') AND d.status <> 'PENDING') AS reminded,
-              (SELECT NOT include_existing AND enabled_at IS NOT NULL AND lp.last_at + make_interval(days => ${INACTIVITY_DAYS}::int) < enabled_at FROM rem) AS before_act
+              (SELECT NOT include_existing AND enabled_at IS NOT NULL AND lp.last_at + make_interval(days => ${days}::int) < enabled_at FROM rem) AS before_act
             FROM lp, mm WHERE lp.last_at IS NOT NULL)
-      SELECT count(*) FILTER (WHERE days >= ${INACTIVITY_DAYS}::int) AS inactive,
-        count(*) FILTER (WHERE days >= ${INACTIVITY_DAYS}::int AND consent AND verified AND NOT reminded AND coalesce(NOT before_act, true)) AS eligible,
-        count(*) FILTER (WHERE days >= ${INACTIVITY_DAYS}::int AND NOT consent) AS no_consent,
-        count(*) FILTER (WHERE days >= ${INACTIVITY_DAYS}::int AND consent AND NOT verified) AS unverified,
-        count(*) FILTER (WHERE days >= ${INACTIVITY_DAYS}::int AND consent AND verified AND reminded) AS reminded,
-        count(*) FILTER (WHERE days >= ${INACTIVITY_DAYS}::int AND consent AND verified AND NOT reminded AND coalesce(before_act, false)) AS before
+      SELECT count(*) FILTER (WHERE days >= ${days}::int) AS inactive,
+        count(*) FILTER (WHERE days >= ${days}::int AND consent AND verified AND NOT reminded AND coalesce(NOT before_act, true)) AS eligible,
+        count(*) FILTER (WHERE days >= ${days}::int AND NOT consent) AS no_consent,
+        count(*) FILTER (WHERE days >= ${days}::int AND consent AND NOT verified) AS unverified,
+        count(*) FILTER (WHERE days >= ${days}::int AND consent AND verified AND reminded) AS reminded,
+        count(*) FILTER (WHERE days >= ${days}::int AND consent AND verified AND NOT reminded AND coalesce(before_act, false)) AS before
       FROM x`;
     return { inactive: Number(a.inactive), eligible: Number(a.eligible), excluded: { noConsent: Number(a.no_consent), emailNotVerified: Number(a.unverified), alreadyReminded: Number(a.reminded), inactiveBeforeActivation: Number(a.before) } };
   }
