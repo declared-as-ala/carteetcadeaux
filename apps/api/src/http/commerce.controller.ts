@@ -171,7 +171,7 @@ Le commerce définit son programme, ses conditions et valide les achats. Le clie
 L’essai gratuit est de ${trial} jours (${trial * 24} heures), décompté une seule fois à partir de l’ouverture effective du programme ; aucune somme n’est due pendant l’essai. Deux durées sont proposées, réglées d’avance : 3 mois ou 12 mois (la formule annuelle comprend douze mois d’accès pour le prix de dix mensualités, soit deux mois offerts, sans jamais créditer quatorze mois). Tarifs en vigueur : ${prices}. Les tarifs dépendent du pays de facturation du commerce, indépendamment de la langue, sans conversion automatique. Les abonnements souscrits avant ces formules conservent leurs conditions.
 
 4. Règlement
-Le règlement est manuel, d’avance, par l’un des moyens proposés dans l’espace du commerce selon son pays de facturation ; il n’y a aucun prélèvement automatique. Le service est activé après rapprochement du règlement reçu : un justificatif seul ne prouve pas le paiement. Au renouvellement, le commerce choisit la durée suivante, qui s’ajoute à la fin de ses droits acquis ; un changement de formule ne donne jamais un second essai. Sans règlement, le service passe en attente de paiement et les cartes, clients et cadeaux sont conservés. ${TODO('délais de paiement, remboursements et conséquences détaillées d’un impayé')}
+Le règlement se fait HORS DU SITE, d’avance : le commerce contacte l’équipe sur WhatsApp, qui lui communique les instructions en privé selon son pays de facturation (moyens acceptés : D17, virement bancaire, versement bancaire et mandat postal en Tunisie ; PayPal et virement bancaire en Europe). Aucun paiement ne s’effectue sur le site et il n’y a aucun prélèvement automatique. Le service est activé après confirmation manuelle de la réception effective des fonds. Au renouvellement, le commerce choisit la durée suivante, qui s’ajoute à la fin de ses droits acquis ; un changement de formule ne donne jamais un second essai. Sans règlement, le service passe en attente de paiement et les cartes, clients et cadeaux sont conservés. ${TODO('délais de paiement, remboursements et conséquences détaillées d’un impayé')}
 
 Parrainage : un commerce peut parrainer un nouveau commerce ; dès le premier règlement validé du parrainé, le parrain gagne un mois calendaire de service supplémentaire (prolongation de service, sans encaissement). ${TODO('conditions et plafonds éventuels du parrainage')}
 
@@ -204,7 +204,7 @@ Le consentement aux offres est donné et retiré commerce par commerce, depuis l
 Un commerce ne voit que les clients de son propre programme, et jamais l’adresse e-mail dans l’interface de validation.
 
 6. Prestataires et pays
-Règlements : pour valider un règlement, la plateforme conserve sa référence, son montant, sa date, la référence d’opération et, si le commerce l’a fournie, une pièce justificative (PDF, JPG ou PNG) accessible au seul Super Admin et supprimée après ${proofDays} jours. Aucun code PIN ni code reçu par SMS n’est demandé ; aucune coordonnée de carte bancaire n’est conservée.
+Règlements : lorsqu’un règlement reçu hors site est confirmé, la plateforme conserve son montant, sa date, son moyen et une référence facultative. Les anciennes pièces justificatives éventuelles sont accessibles au seul Super Admin et supprimées après ${proofDays} jours. Aucun code PIN ni code reçu par SMS n’est demandé ; aucune coordonnée de carte bancaire n’est conservée.
 
 Parrainage : le lien de parrainage relie deux commerces ; aucune coordonnée du filleul n’est communiquée au parrain.
 

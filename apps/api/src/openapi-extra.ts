@@ -199,4 +199,5 @@ export const EXTRA_ROUTES = [
   r('post', '/v1/manager/message-templates/{key}/{lang}/test', 'Messages', 'manager', 'Test à l’adresse du gérant'),
   r('post', '/v1/manager/campaigns/preview', 'Marketing', 'manager', 'Aperçu d’un message avec données fictives'),
   r('get', '/v1/manager/campaigns/{id}/report', 'Marketing', 'manager', 'État réel des envois d’une campagne'),
+  r('get', '/v1/admin/subscriptions/{id}/due', 'Paiements', 'admin', 'Montant exact et échéance visée pour enregistrer un règlement reçu hors site'),
 ];

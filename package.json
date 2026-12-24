@@ -4,10 +4,10 @@
   "version": "0.1.0",
   "packageManager": "pnpm@12.9.1",
   "scripts": {
-    "dev:api": "pnpm --filter @av/api dev",
-    "dev:web": "pnpm --filter @av/web dev",
+    "dev:api": "node init && pnpm --filter @av/api dev",
+    "dev:web": "node init && pnpm --filter @av/web dev",
     "typecheck": "pnpm -r typecheck",
-    "build": "pnpm -r build",
+    "build": "node init && pnpm -r build",
     "test": "pnpm --filter @av/api test",
     "db:migrate": "pnpm --filter @av/api prisma:migrate",
     "db:seed:admin": "pnpm --filter @av/api seed:admin",

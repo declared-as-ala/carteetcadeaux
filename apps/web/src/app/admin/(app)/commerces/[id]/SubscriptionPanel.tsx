@@ -3,6 +3,7 @@ import { FileText, Plus, Receipt } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api, fmtDate } from '@/lib/api';
 import { SUB_STATUS, day, fromMinor, money, toMinor, today } from '@/components/kit';
+import { ManualPayment } from '@/components/ManualPayment';
 import { Badge, Dialog, EmptyState, Loading, Notice, Skeleton, Spinner } from '@/components/ui';
 
 interface Plan { id: string; name: string; interval: string; priceCents: number; currency: string; trialDays: number; active: boolean }
@@ -18,7 +19,7 @@ const NEXT: Record<string, string[]> = {
   ACTIVE: ['PENDING_PAYMENT', 'SUSPENDED', 'CANCELLED'], PENDING_PAYMENT: ['ACTIVE', 'EXPIRED', 'SUSPENDED', 'CANCELLED'],
   EXPIRED: ['ACTIVE', 'PENDING_PAYMENT', 'CANCELLED'], SUSPENDED: ['ACTIVE', 'PENDING_PAYMENT', 'CANCELLED'], CANCELLED: ['TRIAL', 'ACTIVE'],
 };
-const METHOD: Record<string, string> = { CASH: 'Espèces', TRANSFER: 'Virement', CHEQUE: 'Chèque', CARD_MANUAL: 'Carte (TPE)', OTHER: 'Autre' };
+const METHOD: Record<string, string> = { D17: 'D17', BANK_DEPOSIT: 'Versement bancaire', MONEY_ORDER: 'Mandat postal', PAYPAL: 'PayPal', CASH: 'Espèces', TRANSFER: 'Virement', CHEQUE: 'Chèque', CARD_MANUAL: 'Carte (TPE)', OTHER: 'Autre' };
 const EVENT: Record<string, string> = { created: 'Création', status_changed: 'Changement de statut', payment_recorded: 'Paiement enregistré', invoice_issued: 'Facture émise', reminder_sent: 'Rappel envoyé', updated: 'Modification' };
 
 /** Abonnement d'un commerce : statut, offre, remises, paiements manuels, factures et historique. Aucun prelevement automatique. */
@@ -99,16 +100,8 @@ export function SubscriptionPanel({ merchantId }: { merchantId: string }) {
           <button className="btn btn-primary sm:col-span-2" disabled={busy}>{busy ? <Spinner /> : null}Créer</button>
         </form>
       </Dialog>
-      <Dialog open={dlg === 'pay'} onClose={() => setDlg(null)} title="Enregistrer un paiement" description="Paiement réellement encaissé (aucun prélèvement automatique). Il solde la facture ouverte ou en crée une.">
-        {s && <form className="grid gap-3" onSubmit={(ev) => { ev.preventDefault(); act(() => api(`/v1/admin/subscriptions/${s.id}/payments`, { method: 'POST', body: { amountCents: toMinor(p.amount, s.currency), method: p.method, paidAt: p.paidAt, reference: p.reference || null, note: p.note || null, extendPeriod: p.extendPeriod } }), 'Paiement enregistré.'); }}>
-          <div className="grid grid-cols-2 gap-3"><div><label className="label" htmlFor="y1">Montant ({s.currency})</label><input id="y1" inputMode="decimal" className="field" required value={p.amount} onChange={(ev) => setP({ ...p, amount: ev.target.value })} /></div>
-            <div><label className="label" htmlFor="y2">Date d’encaissement</label><input id="y2" type="date" max={today()} className="field" required value={p.paidAt} onChange={(ev) => setP({ ...p, paidAt: ev.target.value })} /></div></div>
-          <div><label className="label" htmlFor="y3">Moyen de paiement</label><select id="y3" className="field" value={p.method} onChange={(ev) => setP({ ...p, method: ev.target.value })}>{Object.entries(METHOD).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
-          <div><label className="label" htmlFor="y4">Référence (n° de virement, de chèque…)</label><input id="y4" className="field" maxLength={80} value={p.reference} onChange={(ev) => setP({ ...p, reference: ev.target.value })} /></div>
-          <div><label className="label" htmlFor="y5">Note</label><input id="y5" className="field" maxLength={300} value={p.note} onChange={(ev) => setP({ ...p, note: ev.target.value })} /></div>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-5 w-5 accent-[var(--brand)]" checked={p.extendPeriod} onChange={(ev) => setP({ ...p, extendPeriod: ev.target.checked })} />Prolonger la période et activer l’abonnement</label>
-          <button className="btn btn-primary" disabled={busy}>{busy ? <Spinner /> : null}Enregistrer</button>
-        </form>}
+      <Dialog open={dlg === 'pay'} onClose={() => setDlg(null)} title="Enregistrer un règlement reçu" description="Règlement effectivement reçu hors site, après vérification des fonds (aucun prélèvement automatique). Une seule validation par échéance.">
+        {s && <ManualPayment subscriptionId={s.id} onDone={() => { setDlg(null); load(); }} />}
       </Dialog>
       <Dialog open={dlg === 'edit'} onClose={() => setDlg(null)} title="Modifier l’abonnement" description="Le prix modifié s’applique aux prochaines factures ; les factures émises ne changent pas.">
         {s && <form className="grid gap-3" onSubmit={(ev) => { ev.preventDefault(); act(() => api(`/v1/admin/subscriptions/${s.id}`, { method: 'PATCH', body: { priceCents: toMinor(e.price, s.currency), discountCents: toMinor(e.discount || '0', s.currency), discountNote: e.discountNote || null, renewAt: e.renewAt ? new Date(`${e.renewAt}T12:00:00Z`).toISOString() : null, endAt: e.endAt ? new Date(`${e.endAt}T12:00:00Z`).toISOString() : null } }), 'Abonnement modifié.'); }}>

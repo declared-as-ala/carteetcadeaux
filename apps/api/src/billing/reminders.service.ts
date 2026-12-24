@@ -4,7 +4,8 @@ import { MailService } from '../common/mail.service';
 import { PrismaService } from '../prisma.service';
 import { TemplatesService } from '../marketing/templates.service';
 import { PaymentsService } from './payments.service';
-import { fmtEnd, money, netCents } from './billing.service';
+import { fmtEnd } from './billing.service';
+import { payMessage, waContact, waUrl } from '../common/whatsapp';
 
 const WINDOW_MS = 12 * 3600_000; // un rappel dont la date est deja passee depuis plus de 12 h est abandonne (jamais envoye en retard)
 const DAY = 86400_000;
@@ -66,11 +67,10 @@ export class RemindersService {
     const verifying = (await this.prisma.paymentIntent.count({ where: { subscriptionId, status: 'SUBMITTED', periodNo: s.paidPeriods + 1 } })) > 0;
     const tz = s.merchant.timezone;
     const end = fmtEnd(expiry, tz);
-    const amount = money(netCents(s, expiry, tz), s.currency);
-    const duration = ({ fr: `${s.periodMonths} mois`, en: `${s.periodMonths} months`, ar: `${s.periodMonths} أشهر` });
+    const wa = await waContact(this.prisma);
     for (const m of s.merchant.memberships) {
       const lang = (['fr', 'en', 'ar'].includes(m.user.locale) ? m.user.locale : 'fr') as 'fr' | 'en' | 'ar';
-      const content = await this.tpl.content(trial ? 'TRIAL_REMINDER' : 'PAID_REMINDER', lang, { merchantName: s.merchant.name, endDate: end, amount, duration: duration[lang] });
+      const content = await this.tpl.content(trial ? 'TRIAL_REMINDER' : 'PAID_REMINDER', lang, { merchantName: s.merchant.name, endDate: end, whatsapp: wa.display });
       const body = verifying
         ? ({ fr: `Votre règlement est en cours de vérification : inutile de payer une seconde fois. Fin des droits actuels : ${end}.`, en: `Your payment is being verified: no need to pay again. Current access ends on ${end}.`, ar: `دفعتك قيد التحقق: لا حاجة للدفع مرة ثانية. ينتهي الاشتراك الحالي في ${end}.` })[lang]
         : content.paragraphs.join('\n');
@@ -78,8 +78,8 @@ export class RemindersService {
         await this.prisma.inAppMessage.create({ data: { userId: m.user.id, merchantId: s.merchantId, kind: 'SERVICE', title: content.title, body } });
       } else {
         const r = await this.mail.deliver(m.user.email, { ...content, paragraphs: verifying ? [body] : content.paragraphs, eyebrow: 'Abonnement', facts: [[({ fr: 'Commerce', en: 'Business', ar: 'المحل' })[lang], s.merchant.name], [({ fr: 'Fin', en: 'Ends', ar: 'ينتهي' })[lang], end]],
-          cta: { label: ({ fr: 'Régler mon abonnement', en: 'Pay my subscription', ar: 'تسديد اشتراكي' })[lang], url: `${this.cfg.publicBaseUrl}/pro/abonnement` },
-          footnote: ({ fr: 'Message de service lié à votre abonnement. Aucun prélèvement automatique.', en: 'Service message about your subscription. No automatic charge.', ar: 'رسالة خدمة متعلقة باشتراكك. لا اقتطاع تلقائي.' })[lang] });
+          cta: { label: ({ fr: 'Contacter l’équipe sur WhatsApp', en: 'Contact the team on WhatsApp', ar: 'التواصل مع الفريق عبر واتساب' })[lang], url: waUrl(wa.digits, payMessage(lang, { months: s.periodMonths, country: s.merchant.country })) },
+          footnote: ({ fr: 'Message de service lié à votre abonnement. Aucun paiement ne s’effectue sur le site ; aucun prélèvement automatique.', en: 'Service message about your subscription. No payment is made on the website; no automatic charge.', ar: 'رسالة خدمة متعلقة باشتراكك. لا يتم أي دفع على الموقع؛ لا اقتطاع تلقائي.' })[lang] });
         if (!r.sent && r.transport !== 'dev') return 'FAILED';
       }
     }

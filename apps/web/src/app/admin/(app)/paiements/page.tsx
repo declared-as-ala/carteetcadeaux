@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api, fmtDate } from '@/lib/api';
 import { Tabs, money } from '@/components/kit';
 import { Badge, Dialog, EmptyState, Loading, Notice, PageHeader, Skeleton, Spinner } from '@/components/ui';
+import { ManualPayment } from '@/components/ManualPayment';
 
 interface Cfg { config: Record<string, Record<string, string | boolean | undefined>>; methods: Record<string, { country: string; required: string[]; optional: string[] }>; paypalIntegrated: boolean; retentionDays: number }
 interface Row { id: string; reference: string; merchant: string; country: string; plan: string | null; method: string; amountCents: number; currency: string; periodMonths: number; status: string; declaredPaidAt: string | null; operationRef: string | null; hasProof: boolean; anomaly: string | null; rejectionReason: string | null; receivedAmountCents: number | null; createdAt: string }
@@ -13,49 +14,38 @@ const FIELD: Record<string, string> = { beneficiary: 'Bénéficiaire', phone: 'T
 const ST: Record<string, [string, 'warn' | 'ok' | 'danger' | 'neutral' | 'cyan']> = { PENDING: ['Instructions affichées', 'cyan'], SUBMITTED: ['À rapprocher', 'warn'], CONFIRMED: ['Validé', 'ok'], REJECTED: ['Refusé', 'danger'], CANCELLED: ['Annulé', 'neutral'], REFUNDED: ['Remboursé', 'danger'] };
 const ANOM: Record<string, string> = { PARTIEL: 'Paiement partiel', EXCEDENTAIRE: 'Montant excédentaire', DOUBLE_ECHEANCE: 'Doublon d’échéance' };
 
-/** Moyens de reglement par pays (coordonnees approuvees uniquement) et rapprochement des reglements declares par les commerces. */
+/**
+ * Paiements : le reglement se fait HORS SITE (contact WhatsApp). Le Super Admin enregistre ici un reglement effectivement recu, apres verification
+ * des fonds. L'historique des anciennes operations (a examiner, recus, litiges) est conserve.
+ */
 export default function Paiements() {
-  const [tab, setTab] = useState<'intents' | 'config'>('intents');
+  const [tab, setTab] = useState<'record' | 'history'>('record');
   return (
     <div className="max-w-6xl">
-      <PageHeader title="Paiements" subtitle="Rapprochement des règlements reçus et moyens de règlement par pays. Un justificatif ne prouve jamais un paiement : validez uniquement après avoir vérifié les fonds reçus." />
-      <Tabs label="Paiements" tabs={[['intents', 'Règlements à rapprocher'], ['config', 'Moyens de règlement']]} value={tab} onChange={setTab} />
-      {tab === 'intents' ? <Intents /> : <Config />}
+      <PageHeader title="Paiements" subtitle="Aucun paiement ne s’effectue sur le site : les commerçants contactent l’équipe sur WhatsApp, qui leur indique la marche à suivre. Enregistrez ici un règlement uniquement après avoir vérifié la réception effective des fonds." />
+      <Tabs label="Paiements" tabs={[['record', 'Enregistrer un règlement reçu'], ['history', 'Historique et opérations à examiner']]} value={tab} onChange={setTab} />
+      {tab === 'record' ? <RecordPayment /> : <Intents />}
     </div>
   );
 }
 
-function Config() {
-  const [c, setC] = useState<Cfg | null>(null);
-  const [cfg, setCfg] = useState<Cfg['config']>({});
-  const [ret, setRet] = useState(365);
-  const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-  useEffect(() => { api<Cfg>('/v1/admin/payment-config').then((x) => { setC(x); setCfg(x.config); setRet(x.retentionDays); }).catch(() => undefined); }, []);
-  if (!c) return <Loading><Skeleton className="h-64" /></Loading>;
-  const set = (m: string, k: string, v: string | boolean) => setCfg((x) => ({ ...x, [m]: { ...(x[m] ?? {}), [k]: v } }));
-  async function save() {
-    setBusy(true); setMsg(null);
-    try { await api('/v1/admin/payment-config', { method: 'PUT', body: { config: cfg, retentionDays: ret } }); setMsg({ ok: true, t: 'Moyens de règlement enregistrés.' }); } catch (e) { setMsg({ ok: false, t: e instanceof ApiError ? e.message : 'Erreur' }); } finally { setBusy(false); }
-  }
+interface SubRow { id: string; status: string; periodMonths: number; currency: string; merchant: { name: string; country: string }; plan: { name: string } | null }
+function RecordPayment() {
+  const [q, setQ] = useState('');
+  const [rows, setRows] = useState<SubRow[] | null>(null);
+  const [sel, setSel] = useState<string | null>(null);
+  useEffect(() => { const h = setTimeout(() => api<SubRow[]>(`/v1/admin/subscriptions${q ? `?q=${encodeURIComponent(q)}` : ''}`).then(setRows).catch(() => setRows([])), 250); return () => clearTimeout(h); }, [q]);
   return (
-    <div className="space-y-4">
-      <Notice tone="info" live={false}>Un moyen n’est visible par les commerçants que s’il est <strong>activé</strong>, <strong>approuvé</strong> et que tous ses champs obligatoires sont renseignés. Aucune coordonnée n’est préremplie : saisissez uniquement des informations approuvées par le propriétaire. Le numéro WhatsApp commercial n’est pas une instruction de paiement.</Notice>
-      {!c.paypalIntegrated && <Notice tone="warn" live={false}>PayPal : l’intégration officielle (commande créée côté serveur, notifications signées, vérification de l’encaissement) n’est pas encore livrée. Ce moyen n’est donc jamais proposé, même s’il est activé ici ; le virement reste disponible.</Notice>}
-      {msg && <Notice tone={msg.ok ? 'ok' : 'danger'}>{msg.t}</Notice>}
-      {Object.entries(c.methods).map(([m, def]) => (
-        <section key={m} className="panel" aria-labelledby={`m-${m}`}>
-          <h2 id={`m-${m}`} className="text-lg font-bold">{LABEL[m]} <Badge tone={def.country === 'TN' ? 'brand' : 'cyan'}>{def.country === 'TN' ? 'DT' : '€'}</Badge></h2>
-          <div className="mt-2 flex flex-wrap gap-4">
-            <label className="flex min-h-[44px] items-center gap-2 text-sm font-semibold"><input type="checkbox" className="h-5 w-5 accent-[var(--brand)]" checked={!!cfg[m]?.enabled} onChange={(e) => set(m, 'enabled', e.target.checked)} />Activé</label>
-            <label className="flex min-h-[44px] items-center gap-2 text-sm font-semibold"><input type="checkbox" className="h-5 w-5 accent-[var(--brand)]" checked={!!cfg[m]?.approved} onChange={(e) => set(m, 'approved', e.target.checked)} />Coordonnées approuvées par le propriétaire</label>
-          </div>
-          <div className="mt-2 grid gap-3 sm:grid-cols-2">{[...def.required, ...def.optional].map((f) => (
-            <div key={f}><label className="label" htmlFor={`${m}-${f}`}>{FIELD[f] ?? f}{def.required.includes(f) ? ' *' : ''}</label>
-              <input id={`${m}-${f}`} className="field" maxLength={200} value={String(cfg[m]?.[f] ?? '')} onChange={(e) => set(m, f, e.target.value)} /></div>))}</div>
-        </section>))}
-      <section className="panel"><label className="label" htmlFor="ret">Durée de conservation des justificatifs (jours)</label><input id="ret" type="number" min={30} max={3650} className="field max-w-[12rem]" value={ret} onChange={(e) => setRet(Number(e.target.value))} /><p className="hint">Passé ce délai, la pièce jointe est supprimée ; la décision et son journal sont conservés.</p></section>
-      <button className="btn btn-primary btn-lg" disabled={busy} onClick={save}>{busy ? <Spinner /> : null}Enregistrer</button>
+    <div className="grid gap-5 lg:grid-cols-2">
+      <section className="panel" aria-labelledby="rc"><h2 id="rc" className="text-lg font-bold">1. Choisir le commerce</h2>
+        <label className="label mt-2" htmlFor="rq">Rechercher un commerce</label><input id="rq" type="search" className="field" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nom du commerce" />
+        {!rows ? <Skeleton className="mt-3 h-24" /> : rows.length === 0 ? <p className="mt-3 text-sm text-muted">Aucun abonnement.</p> : (
+          <ul className="mt-3 max-h-96 divide-y divide-line overflow-auto rounded-2xl ring-1 ring-inset ring-line">{rows.map((r) => (
+            <li key={r.id}><button type="button" onClick={() => setSel(r.id)} aria-pressed={sel === r.id} className={`flex w-full items-center justify-between gap-3 p-3 text-start ${sel === r.id ? 'bg-brand-soft' : 'hover:bg-paper'}`}>
+              <span><strong>{r.merchant.name}</strong><span className="block text-xs text-muted">{r.merchant.country} · {r.plan?.name ?? 'Sans formule'} · {r.periodMonths} mois</span></span><Badge tone="neutral">{r.status}</Badge></button></li>))}</ul>)}
+      </section>
+      <section className="panel" aria-labelledby="rd2"><h2 id="rd2" className="text-lg font-bold">2. Confirmer la réception</h2>
+        {sel ? <div className="mt-3"><ManualPayment key={sel} subscriptionId={sel} /></div> : <p className="mt-2 text-sm text-muted">Sélectionnez un commerce.</p>}</section>
     </div>
   );
 }

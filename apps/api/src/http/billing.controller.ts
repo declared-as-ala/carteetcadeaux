@@ -8,6 +8,7 @@ import { esc } from '../common/mail-templates';
 import { PrismaService } from '../prisma.service';
 import { Access, CurrentCtx, Ctx } from '../auth/auth.guard';
 import { BillingService, money, netCents } from '../billing/billing.service';
+import { PaymentsService } from '../billing/payments.service';
 import { csvCell } from './manager.controller';
 
 const cur = z.enum(['EUR', 'TND']);
@@ -28,6 +29,7 @@ export class BillingController {
     @Inject(PrismaService) private prisma: PrismaService,
     @Inject(BillingService) private billing: BillingService,
     @Inject(AuditService) private audit: AuditService,
+    @Inject(PaymentsService) private pay_: PaymentsService,
   ) {}
 
   // ------------------------------------------------------------------------------- offres (catalogue)
@@ -134,12 +136,26 @@ export class BillingController {
   @HttpCode(201)
   async pay(@CurrentCtx() ctx: Ctx, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     const b = parse(z.object({
-      amountCents: z.number().int().min(1).max(100_000_000), method: z.enum(['CASH', 'TRANSFER', 'CHEQUE', 'CARD_MANUAL', 'OTHER']),
+      amountCents: z.number().int().min(1).max(100_000_000), method: z.enum(['CASH', 'TRANSFER', 'CHEQUE', 'CARD_MANUAL', 'OTHER', 'D17', 'BANK_DEPOSIT', 'MONEY_ORDER', 'PAYPAL']),
+      expectedPeriodNo: z.number().int().min(1).max(1000).optional(), override: z.boolean().optional(),
       paidAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), reference: z.string().trim().max(80).nullable().optional(), note: z.string().trim().max(300).nullable().optional(),
       invoiceId: z.string().uuid().nullable().optional(), extendPeriod: z.boolean().default(true),
     }), body);
     if (b.paidAt > new Date().toISOString().slice(0, 10)) throw new AppError(400, 'DATE_FUTURE', 'La date d’encaissement ne peut pas être dans le futur.');
-    return this.billing.recordPayment(ctx.user.id, id, { ...b, paidAt: new Date(`${b.paidAt}T12:00:00Z`) });
+    const paidAt = new Date(`${b.paidAt}T12:00:00Z`);
+    // Prolongation = confirmation interne apres verification des fonds : une seule validation par echeance (parrainage, revenus et factures inclus).
+    if (b.extendPeriod) { const r = await this.pay_.recordManual(ctx.user.id, id, { amountCents: b.amountCents, method: b.method, paidAt, reference: b.reference, note: b.note, expectedPeriodNo: b.expectedPeriodNo, override: b.override }); return { ...r.payment, periodNo: r.periodNo, anomaly: r.anomaly }; }
+    return this.billing.recordPayment(ctx.user.id, id, { ...b, paidAt });
+  }
+
+  /** Montant exact et echeance visee pour l'enregistrement d'un reglement recu hors site (contrat reel, jamais deduit d'une ancienne offre). */
+  @Get('admin/subscriptions/:id/due')
+  @Access('admin')
+  async dueFor(@Param('id', ParseUUIDPipe) id: string) {
+    const s = await this.prisma.subscription.findUnique({ where: { id }, include: { merchant: { select: { name: true, country: true, timezone: true } }, plan: { select: { name: true } } } });
+    if (!s) throw new AppError(404, 'ABONNEMENT_INCONNU', 'Abonnement introuvable.');
+    const d = await this.pay_.due(s, s.merchant.timezone);
+    return { subscriptionId: s.id, merchant: s.merchant.name, country: s.merchant.country, plan: s.plan?.name ?? null, status: s.status, ...d, endAt: s.endAt, trialEndsAt: s.trialEndsAt, paidPeriods: s.paidPeriods };
   }
 
   @Post('admin/subscriptions/:id/invoices')
@@ -236,6 +252,6 @@ export class BillingController {
     const net = netCents(s, s.status === 'TRIAL' && s.trialEndsAt ? s.trialEndsAt : new Date());
     // Montant du aujourd hui : 0 pendant l essai (un essai n est pas une recette) ; prix net si un paiement est attendu.
     const dueTodayCents = ['PENDING_PAYMENT', 'EXPIRED'].includes(s.status) ? net : 0;
-    return { subscription: { status: s.status, interval: s.interval, periodMonths: s.periodMonths, paidPeriods: s.paidPeriods, priceCents: s.priceCents, discountCents: s.discountCents, currency: s.currency, trialEndsAt: s.trialEndsAt, trialDays: s.trialDays, trialPending: s.status === 'TRIAL' && !s.trialEndsAt, dueTodayCents, nextDueAt: s.status === 'TRIAL' ? s.trialEndsAt : s.renewAt, timezone: m.timezone, merchantStatus: m.status, startAt: s.startAt, endAt: s.endAt, renewAt: s.renewAt, plan: s.plan ? { name: s.plan.name, features: s.plan.features } : null }, invoices };
+    return { country: (await this.prisma.merchant.findUniqueOrThrow({ where: { id: ctx.merchantId! }, select: { country: true } })).country, receipts: (await this.prisma.paymentIntent.findMany({ where: { merchantId: ctx.merchantId!, status: 'CONFIRMED' }, orderBy: { decidedAt: 'desc' }, take: 20, select: { id: true, reference: true, amountCents: true, receivedAmountCents: true, currency: true, periodMonths: true, decidedAt: true } })), subscription: { status: s.status, interval: s.interval, periodMonths: s.periodMonths, paidPeriods: s.paidPeriods, priceCents: s.priceCents, discountCents: s.discountCents, currency: s.currency, trialEndsAt: s.trialEndsAt, trialDays: s.trialDays, trialPending: s.status === 'TRIAL' && !s.trialEndsAt, dueTodayCents, nextDueAt: s.status === 'TRIAL' ? s.trialEndsAt : s.renewAt, timezone: m.timezone, merchantStatus: m.status, startAt: s.startAt, endAt: s.endAt, renewAt: s.renewAt, plan: s.plan ? { name: s.plan.name, features: s.plan.features } : null }, invoices };
   }
 }

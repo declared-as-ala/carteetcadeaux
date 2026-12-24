@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { AppError } from '../common/errors';
 import { AuditService } from '../common/audit.service';
 import { PrismaService } from '../prisma.service';
-import { BillingService, addMonthsCal, currencyForCountry, netCents } from './billing.service';
+import { BillingService, accessEnd, addMonthsCal, currencyForCountry, netCents } from './billing.service';
 import { ReferralService } from './referral.service';
 
 type Tx = Prisma.TransactionClient;
@@ -69,7 +69,7 @@ export class PaymentsService {
   async due(sub: Subscription, tz: string, now = new Date()) {
     let start: Date | null;
     if (sub.status === 'TRIAL' && !sub.trialEndsAt) start = null; // apres l'ouverture du programme et l'essai de sept jours
-    else start = sub.endAt && sub.endAt > now ? sub.endAt : now;
+    else { const cur = accessEnd(sub); start = cur && cur > now ? cur : now; }
     let amount = netCents(sub, start ?? now, tz);
     // Avant l'ouverture, la duree de la remise n'est pas encore datee : seule la premiere periode en beneficie (au plus `months` mensualites).
     if (!start && sub.promoCodeId && sub.discountCents > 0 && !sub.discountEndsAt && sub.paidPeriods === 0) {
@@ -147,6 +147,39 @@ export class PaymentsService {
       if (referrerId) await this.referrals.applyCredits(tx, referrerId); // mois du parrain du payeur
       await this.audit.log({ actorUserId: actorId, merchantId: sub.merchantId, action: 'payment_intent.confirmed', targetType: 'payment_intent', targetId: it.id, metadata: { amountCents: b.receivedAmountCents, anomaly, paymentId: pay.id } }, tx);
       return { ok: true, paymentId: pay.id, anomaly };
+    });
+  }
+
+  /**
+   * Enregistrement MANUEL d'un reglement effectivement recu HORS SITE (seule voie de prolongation). Une seule validation par echeance :
+   * `expectedPeriodNo` (l'echeance affichee a l'ecran) est controle sous verrou, et l'index unique partiel refuse un second reglement
+   * confirme pour la meme echeance. Montant inferieur = refuse ; superieur = valide avec `override` et signale. Parrainage declenche une seule fois.
+   */
+  async recordManual(actorId: string, subscriptionId: string, b: { amountCents: number; method: PaymentMethod; paidAt: Date; reference?: string | null; note?: string | null; expectedPeriodNo?: number; override?: boolean }) {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM subscriptions WHERE id = ${subscriptionId}::uuid FOR UPDATE`;
+      const sub = await tx.subscription.findUnique({ where: { id: subscriptionId } });
+      if (!sub) throw new AppError(404, 'ABONNEMENT_INCONNU', 'Abonnement introuvable.');
+      const tz = (await tx.merchant.findUniqueOrThrow({ where: { id: sub.merchantId }, select: { timezone: true } })).timezone;
+      const periodNo = sub.paidPeriods + 1;
+      if (b.expectedPeriodNo !== undefined && b.expectedPeriodNo !== periodNo) {
+        throw new AppError(409, 'ECHEANCE_DEJA_REGLEE', 'Cette échéance est déjà réglée (ou l’écran n’est plus à jour) : rechargez la page avant d’enregistrer un autre règlement. Rien n’a été prolongé.');
+      }
+      const d = await this.due(sub, tz);
+      if (b.amountCents < d.amountCents) throw new AppError(409, 'PAIEMENT_PARTIEL', `Montant reçu inférieur au montant dû (${b.amountCents} < ${d.amountCents}) : règlement partiel à rapprocher, aucune prolongation.`);
+      let anomaly: string | null = null;
+      if (b.amountCents > d.amountCents) {
+        if (!b.override) throw new AppError(409, 'PAIEMENT_EXCEDENTAIRE', 'Montant reçu supérieur au montant dû : confirmez explicitement pour enregistrer et signaler l’excédent.');
+        anomaly = 'EXCEDENTAIRE';
+      }
+      const pay = await this.billing.recordPayment(actorId, sub.id, { amountCents: b.amountCents, method: b.method, paidAt: b.paidAt, reference: b.reference ?? null, note: b.note ?? 'Règlement reçu hors site', extendPeriod: true }, tx);
+      await tx.paymentIntent.create({ data: { reference: newRef(), subscriptionId: sub.id, merchantId: sub.merchantId, planId: sub.planId, method: b.method, amountCents: d.amountCents, currency: sub.currency, periodMonths: sub.periodMonths, periodNo, status: 'CONFIRMED',
+        declaredPaidAt: b.paidAt, operationRef: b.reference ?? null, decidedById: actorId, decidedAt: new Date(), receivedAmountCents: b.amountCents, anomaly, paymentId: pay.id } });
+      const referrerId = await this.referrals.onPaymentConfirmed(tx, sub.merchantId, pay.id, b.amountCents, sub.paidPeriods === 0);
+      await this.referrals.applyCredits(tx, sub.merchantId);
+      if (referrerId) await this.referrals.applyCredits(tx, referrerId);
+      await this.audit.log({ actorUserId: actorId, merchantId: sub.merchantId, action: 'payment.manual_confirmed', targetType: 'payment', targetId: pay.id, metadata: { amountCents: b.amountCents, method: b.method, periodNo, anomaly } }, tx);
+      return { payment: pay, periodNo, anomaly };
     });
   }
 

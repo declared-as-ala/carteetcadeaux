@@ -88,9 +88,62 @@ test('Service depuis la liste : recherche, fiche sans crédit, confirmation expl
   await page.getByRole('button', { name: 'Annuler' }).last().click(); // rien n'est crédité sans confirmation
 });
 
-test('Régler mon abonnement : montant exact, aucun moyen inventé quand rien n’est approuvé', async ({ page }) => {
+test('Tarifs : moyens de paiement acceptés (information seule), filtres Tous / Tunisie / Europe, WhatsApp avec message décodé', async ({ page, baseURL }) => {
+  const names = ['D17', 'Virement bancaire', 'Versement bancaire', 'Mandat postal'];
+  await page.goto('/tarifs');
+  await expect(page.getByTestId('pay-group-tn')).toBeVisible(); await expect(page.getByTestId('pay-group-eu')).toBeVisible(); // deux groupes séparés sous « Tous »
+  for (const n of names) await expect(page.getByTestId('pay-group-tn').getByText(n, { exact: true })).toBeVisible();
+  await expect(page.getByTestId('pay-group-eu').getByText('PayPal', { exact: true })).toBeVisible(); await expect(page.getByTestId('pay-group-eu').getByText('Virement bancaire', { exact: true })).toBeVisible();
+  // Libellés non cliquables, aucun formulaire, aucun lien PayPal, aucune coordonnée.
+  expect(await page.getByTestId('pay-methods').locator('li a, li button, form, input').count()).toBe(0);
+  expect(await page.locator('a[href*="paypal"]').count()).toBe(0);
+  const html = await page.getByTestId('pay-methods').innerText(); expect(html).not.toMatch(/IBAN|RIB|@/);
+  await expect(page.getByTestId('pay-text')).toHaveText('Pour régler votre abonnement ou le renouveler, contactez-nous sur WhatsApp. Nous vous indiquerons la marche à suivre selon votre pays. Aucun paiement ne s’effectue sur le site.');
+  await expect(page.getByTestId('pay-number')).toHaveText('+216 53 506 014');
+  const link = new URL((await page.getByTestId('pay-whatsapp').getAttribute('href'))!);
+  expect(link.origin + link.pathname).toBe('https://wa.me/21653506014');
+  expect(link.searchParams.get('text')).toBe('Bonjour, je souhaite régler mon abonnement Carte et Cadeaux. Pouvez-vous m’indiquer la marche à suivre ?');
+  await expect(page.getByTestId('pay-whatsapp')).toHaveText('Contacter l’équipe sur WhatsApp');
+  // Filtres : un seul groupe à la fois.
+  await page.goto('/tarifs?zone=tn'); await expect(page.getByTestId('pay-group-tn')).toBeVisible(); await expect(page.getByTestId('pay-group-eu')).toHaveCount(0);
+  await page.goto('/tarifs?zone=eu'); await expect(page.getByTestId('pay-group-eu')).toBeVisible(); await expect(page.getByTestId('pay-group-tn')).toHaveCount(0);
+  // Les trois langues : texte et message décodés.
+  for (const [lang, text, opening] of [['en', 'No payment is made on the website.', 'Hello, I would like to pay'], ['ar', 'لا يتم أي دفع على الموقع.', 'مرحبًا، أودّ تسديد']] as const) {
+    await page.context().addCookies([{ name: 'cc_lang', value: lang, url: baseURL! }]);
+    await page.goto('/tarifs');
+    await expect(page.getByTestId('pay-text')).toContainText(text);
+    expect(new URL((await page.getByTestId('pay-whatsapp').getAttribute('href'))!).searchParams.get('text')).toContain(opening);
+  }
+  await page.context().clearCookies();
+});
+
+test('Espace pro > Abonnement : plus de bloc de règlement, uniquement le contact WhatsApp ; un clic ne change aucune donnée', async ({ page }) => {
   await loginPro(page);
   await page.goto('/pro/abonnement');
-  await expect(page.getByRole('heading', { name: 'Régler mon abonnement' })).toBeVisible();
-  await expect(page.getByTestId('pay-summary')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Régler ou renouveler mon abonnement' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Régler mon abonnement' })).toHaveCount(0);
+  await expect(page.getByText('Aucun moyen de règlement n’est encore disponible')).toHaveCount(0);
+  await expect(page.getByTestId('renew-text')).toContainText('Aucun paiement ne s’effectue sur le site');
+  expect(await page.locator('input[type="file"], [data-testid="pay-summary"], [data-testid="pay-instructions"]').count()).toBe(0);
+  const wa = page.getByTestId('pay-whatsapp');
+  const link = new URL((await wa.getAttribute('href'))!);
+  expect(link.origin + link.pathname).toBe('https://wa.me/21653506014');
+  expect(link.searchParams.get('text')).toMatch(/^Bonjour, je souhaite régler mon abonnement Carte et Cadeaux/);
+  await expect(page.getByRole('link', { name: /Comparer les durées/ })).toHaveAttribute('href', '/tarifs');
+  // Les anciens parcours en ligne sont fermés (410) y compris par appel direct.
+  const r = await page.evaluate(async () => (await fetch('/api/v1/manager/payment-options', { headers: { 'X-Space': 'pro' } })).status);
+  expect(r).toBe(410);
+});
+
+test('Super Admin : enregistrement manuel d’un règlement reçu hors site, échéance affichée, sans justificatif', async ({ page }) => {
+  await resetLimits(); await page.goto('/admin/connexion'); await uiLogin(page, 'admin@demo.test', process.env.E2E_ADMIN_PASSWORD!);
+  await page.waitForURL((u) => !u.pathname.endsWith('/connexion'));
+  await page.goto('/admin/paiements');
+  await expect(page.getByRole('tab', { name: 'Enregistrer un règlement reçu' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Moyens de règlement' })).toHaveCount(0); // réglages techniques retirés
+  await page.getByLabel('Rechercher un commerce').fill('Jasmin');
+  await page.getByRole('button', { name: /Café Jasmin/ }).first().click();
+  await expect(page.getByTestId('manual-payment')).toBeVisible();
+  await expect(page.getByTestId('due-period')).toContainText('n°');
+  expect(await page.locator('input[type="file"]').count()).toBe(0);
 });

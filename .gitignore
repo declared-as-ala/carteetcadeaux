@@ -1,6 +1,4 @@
 node_modules
-.env
-.env.*
 !.env.example
 dist
 .next
@@ -14,3 +12,4 @@ playwright-report
 e2e/.admin-state.json
 *.private.md
 *.private.txt
+config.bat

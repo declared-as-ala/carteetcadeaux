@@ -74,7 +74,7 @@ const fr = {
       ['Puis-je modifier le nombre de tampons ?', 'Oui, librement avant l’ouverture du programme. Ensuite, le seuil est verrouillé pour protéger les droits déjà acquis par vos clients.'],
       ['Mes salariés ont-ils un accès ?', 'Oui. Chaque salarié a son propre accès, limité au scanner et à l’historique. Vous pouvez le révoquer à tout moment.'],
       ['Comment se passe le paiement ?', 'Aucun prélèvement automatique. Après la période d’essai, le paiement est convenu avec l’équipe (virement, espèces, chèque…) et enregistré dans votre espace.'],
-      ['Quelles sont les formules et comment payer ?', 'Deux durées réglées d’avance : 3 mois ou 12 mois (douze mois d’accès pour le prix de dix, soit deux mois offerts). 7 jours gratuits à l’ouverture de votre programme, sans prélèvement automatique : vous réglez par les moyens proposés selon votre pays de facturation.'],
+      ['Quelles sont les formules et comment payer ?', 'Deux durées réglées d’avance : 3 mois ou 12 mois (douze mois d’accès pour le prix de dix, soit deux mois offerts). 7 jours gratuits à l’ouverture de votre programme, sans prélèvement automatique. Pour régler ou renouveler, contactez-nous sur WhatsApp au +216 53 506 014 : nous vous indiquerons la marche à suivre selon votre pays. Aucun paiement ne s’effectue sur le site.'],
       ['Que deviennent les données si je suspends mon abonnement ?', 'Elles sont conservées : cartes, tampons et cadeaux restent intacts et réapparaissent à la réactivation.'],
     ] as [string, string][],
     clients: [
@@ -141,7 +141,7 @@ const en: Dict = {
       ['Can I change the number of stamps?', 'Yes, freely before the programme opens. After that the goal is locked to protect rights already earned by customers.'],
       ['Do my employees get access?', 'Yes. Each employee has their own access, limited to the scanner and history. You can revoke it at any time.'],
       ['How does payment work?', 'No automatic charge. After the trial, payment is agreed with the team (transfer, cash, cheque…) and recorded in your space.'],
-      ['What are the plans and how do I pay?', 'Two durations paid in advance: 3 months or 12 months (twelve months of access for the price of ten, i.e. two months free). 7 free days once your programme opens, no automatic charge: you pay with the methods offered for your billing country.'],
+      ['What are the plans and how do I pay?', 'Two durations paid in advance: 3 months or 12 months (twelve months of access for the price of ten, i.e. two months free). 7 free days once your programme opens, no automatic charge. To pay or renew, contact us on WhatsApp at +216 53 506 014: we will tell you how to proceed according to your country. No payment is made on the website.'],
       ['What happens to data if I suspend my subscription?', 'It is kept: cards, stamps and rewards stay intact and come back on reactivation.'],
     ],
     clients: [
@@ -206,6 +206,7 @@ const ar: Dict = {
       ['هل يمكنني تغيير عدد الطوابع؟', 'نعم بحرية قبل فتح البرنامج. بعدها يُقفل الهدف لحماية حقوق الزبائن المكتسبة.'],
       ['هل لموظفيّ حساب؟', 'نعم، لكل موظف حسابه الخاص محدود بالماسح والسجل، ويمكنك إلغاؤه في أي وقت.'],
       ['كيف يتم الدفع؟', 'لا اقتطاع تلقائي. بعد التجربة يُتفق على الدفع مع الفريق (تحويل، نقدًا، صك…) ويُسجّل في فضائك.'],
+      ['ما هي الصيغ وكيف أسدّد؟', 'مدتان تُدفعان مسبقًا: 3 أشهر أو 12 شهرًا (اثنا عشر شهرًا بسعر عشرة، أي شهران مجانيان). 7 أيام مجانية عند فتح برنامجك ودون اقتطاع تلقائي. للتسديد أو التجديد، تواصل معنا عبر واتساب على الرقم +216 53 506 014 وسنرشدك إلى الخطوات حسب بلدك. لا يتم أي دفع على الموقع.'],
       ['ماذا يحدث للبيانات إن علّقت اشتراكي؟', 'تُحفظ كما هي: البطاقات والطوابع والهدايا تبقى سليمة وتعود عند إعادة التفعيل.'],
     ],
     clients: [

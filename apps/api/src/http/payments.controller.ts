@@ -27,77 +27,29 @@ export class PaymentsController {
     @Inject('CONFIG') private cfg: AppConfig,
   ) {}
 
-  // ============================================================================================ gerant : « Regler mon abonnement »
+  // ============================================================================================ gerant : reglement HORS SITE
+  /**
+   * Le reglement ne se fait plus sur le site : le commercant contacte l'equipe sur WhatsApp, qui lui communique les instructions en prive.
+   * Les anciennes routes (creation d'un reglement, justificatif, choix d'une formule, PayPal/D17) repondent 410 avec l'information utile,
+   * y compris pour d'anciens liens. Les donnees historiques, recus et operations a examiner restent conserves.
+   */
+  private gone(): never {
+    throw new AppError(410, 'PAIEMENT_HORS_SITE', 'Le règlement ne se fait pas sur le site : contactez l’équipe sur WhatsApp au +216 53 506 014. Elle vous indiquera la marche à suivre selon votre pays.', { whatsapp: 'https://wa.me/21653506014', info: '/tarifs' });
+  }
   @Get('manager/payment-options') @Access('manager')
-  async options(@CurrentCtx() ctx: Ctx) {
-    const m = await this.prisma.merchant.findUniqueOrThrow({ where: { id: ctx.merchantId! } });
-    const sub = await this.billing.current(m.id);
-    const methods = await this.pay.methodsFor(m.country);
-    const plans = (await this.prisma.plan.findMany({ where: { active: true, isPublic: true, currency: sub?.currency ?? (m.country === 'TN' ? 'TND' : 'EUR'), periodMonths: { in: [3, 12] } }, orderBy: { sortOrder: 'asc' } }))
-      .map((p) => ({ id: p.id, name: p.name, periodMonths: p.periodMonths, priceCents: p.priceCents, currency: p.currency }));
-    if (!sub) return { subscription: null, methods, plans, intents: [] };
-    const due = await this.pay.due(sub, m.timezone);
-    const intents = await this.prisma.paymentIntent.findMany({ where: { merchantId: m.id }, orderBy: { createdAt: 'desc' }, take: 30, select: { id: true, reference: true, method: true, amountCents: true, currency: true, periodMonths: true, status: true, declaredPaidAt: true, operationRef: true, rejectionReason: true, createdAt: true, proofName: true } });
-    return { subscription: { status: sub.status, priceCents: sub.priceCents, ...due, monthlyEquivalentCents: Math.round(due.amountCents / sub.periodMonths), endAt: sub.endAt, trialEndsAt: sub.trialEndsAt, paidPeriods: sub.paidPeriods }, methods, plans, intents, country: m.country, note: 'Aucun prélèvement automatique : le service s’active après rapprochement du règlement reçu.' };
-  }
+  options() { return this.gone(); }
 
-  /** Renouvellement : choix de la prochaine duree (3 ou 12 mois), applicable a la fin des droits acquis. Jamais un deuxieme essai. */
   @Post('manager/subscription/next-plan') @Access('manager') @HttpCode(200)
-  async nextPlan(@CurrentCtx() ctx: Ctx, @Body() body: unknown) {
-    const { planId } = parse(z.object({ planId: z.string().uuid() }), body);
-    const sub = await this.billing.current(ctx.merchantId!);
-    if (!sub) throw new AppError(409, 'ABONNEMENT_REQUIS', 'Aucun abonnement.');
-    const plan = await this.prisma.plan.findFirst({ where: { id: planId, active: true, isPublic: true } });
-    if (!plan || plan.currency !== sub.currency || ![3, 12].includes(plan.periodMonths)) throw new AppError(409, 'OFFRE_INCOMPATIBLE', 'Cette formule n’est pas disponible pour votre contrat.');
-    const open = await this.prisma.paymentIntent.count({ where: { subscriptionId: sub.id, status: { in: ['PENDING', 'SUBMITTED'] } } });
-    if (open) throw new AppError(409, 'REGLEMENT_EN_COURS', 'Un règlement est en cours : terminez-le ou annulez-le avant de changer de formule.');
-    await this.prisma.subscription.update({ where: { id: sub.id }, data: { planId: plan.id, periodMonths: plan.periodMonths, priceCents: plan.priceCents, discountCents: 0, discountEndsAt: null, promoCodeId: null } });
-    await this.audit.log({ actorUserId: ctx.user.id, merchantId: ctx.merchantId, action: 'subscription.next_plan', targetType: 'subscription', targetId: sub.id, metadata: { planId, periodMonths: plan.periodMonths } });
-    return { ok: true, note: 'Applicable à la prochaine échéance. L’essai n’est jamais redonné.' };
-  }
+  nextPlan() { return this.gone(); }
 
   @Post('manager/payment-intents') @Access('manager') @HttpCode(201)
-  async createIntent(@CurrentCtx() ctx: Ctx, @Body() body: unknown) {
-    const { method } = parse(z.object({ method: z.enum(CODES) }), body);
-    const it = await this.pay.createIntent(ctx.merchantId!, method);
-    return this.viewIntent(it, method);
-  }
-
-  private async viewIntent(it: { id: string; reference: string; amountCents: number; currency: string; periodMonths: number; periodNo: number; status: string; method: string; subscriptionId: string }, code?: MethodCode) {
-    const sub = await this.prisma.subscription.findUnique({ where: { id: it.subscriptionId }, include: { merchant: { select: { country: true, timezone: true } } } });
-    const methods = sub ? await this.pay.methodsFor(sub.merchant.country) : [];
-    const m = methods.find((x) => (code ? x.code === code : PAY_METHODS[x.code].pm === it.method));
-    const d = sub ? await this.pay.due(sub, sub.merchant.timezone) : null;
-    return { id: it.id, reference: it.reference, amountCents: it.amountCents, currency: it.currency, periodMonths: it.periodMonths, status: it.status, method: m?.code ?? null, fields: m?.fields ?? [], periodStart: d?.periodStart ?? null, periodEnd: d?.periodEnd ?? null };
-  }
+  createIntent() { return this.gone(); }
 
   @Post('manager/payment-intents/:id/submit') @Access('manager') @HttpCode(200)
-  async submit(@CurrentCtx() ctx: Ctx, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
-    const b = parse(z.object({ declaredPaidAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), operationRef: z.string().trim().max(80).optional(), proof: z.object({ name: z.string().trim().min(1).max(120), dataB64: z.string().max(4_400_000) }).optional() }), body);
-    if (b.declaredPaidAt > new Date().toISOString().slice(0, 10)) throw new AppError(400, 'DATE_FUTURE', 'La date du règlement ne peut pas être dans le futur.');
-    const it = await this.prisma.paymentIntent.findFirst({ where: { id, merchantId: ctx.merchantId! } });
-    if (!it) throw new AppError(404, 'REGLEMENT_INCONNU', 'Règlement introuvable.');
-    if (!['PENDING', 'SUBMITTED', 'REJECTED'].includes(it.status)) throw new AppError(409, 'REGLEMENT_CLOS', 'Ce règlement est clos.');
-    let proof: { mime: string; data: Buffer; name: string } | null = null;
-    if (b.proof) {
-      const buf = Buffer.from(b.proof.dataB64, 'base64');
-      const t = this.pay.sniffProof(buf);
-      if (!t) throw new AppError(400, 'JUSTIFICATIF_INVALIDE', 'Justificatif refusé : PDF, JPG ou PNG de 3 Mo maximum.');
-      proof = { mime: t.mime, data: buf, name: b.proof.name.replace(/[^\w.\- ]/g, '_').slice(0, 100) };
-    }
-    const days = await this.pay.retentionDays();
-    await this.prisma.paymentIntent.update({ where: { id }, data: { status: 'SUBMITTED', declaredPaidAt: new Date(`${b.declaredPaidAt}T12:00:00Z`), operationRef: b.operationRef ?? null, rejectionReason: null,
-      ...(proof ? { proofData: new Uint8Array(proof.data), proofMime: proof.mime, proofName: proof.name, proofUploadedAt: new Date(), proofPurgeAt: new Date(Date.now() + days * 86400_000) } : {}) } });
-    await this.audit.log({ actorUserId: ctx.user.id, merchantId: ctx.merchantId, action: 'payment_intent.submitted', targetType: 'payment_intent', targetId: id, metadata: { hasProof: !!proof } });
-    return { status: 'SUBMITTED', message: 'En cours de vérification : votre service est activé après rapprochement du règlement reçu. La pièce jointe seule ne prouve pas le paiement.' };
-  }
+  submit() { return this.gone(); }
 
   @Post('manager/payment-intents/:id/cancel') @Access('manager') @HttpCode(200)
-  async cancel(@CurrentCtx() ctx: Ctx, @Param('id', ParseUUIDPipe) id: string) {
-    const r = await this.prisma.paymentIntent.updateMany({ where: { id, merchantId: ctx.merchantId!, status: 'PENDING' }, data: { status: 'CANCELLED' } });
-    if (r.count !== 1) throw new AppError(409, 'ANNULATION_IMPOSSIBLE', 'Seul un règlement non encore déclaré peut être annulé.');
-    return { ok: true };
-  }
+  cancel() { return this.gone(); }
 
   /** Recu imprimable (apres validation uniquement). */
   @Get('manager/payment-intents/:id/receipt') @Access('manager') @Header('Cache-Control', 'no-store')
@@ -268,4 +220,4 @@ export class PaymentsController {
     res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="revenus.csv"', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }).send('﻿' + rows.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n');
   }
 }
-void addMonthsCal;
+void addMonthsCal; void netCents; void BillingService; void PAY_METHODS;

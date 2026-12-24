@@ -218,7 +218,7 @@ function Wizard({ plans }: { plans: PublicPlan[] | null }) {
             {zonePlans.map((p) => (
               <label key={p.id} className={cx('flex cursor-pointer items-start gap-3 rounded-2xl border p-4', planId === p.id ? 'border-brand bg-brand-soft' : 'border-line bg-white')}>
                 <input type="radio" name="plan" className="mt-1 h-5 w-5 accent-[var(--brand)]" checked={planId === p.id} onChange={() => { setPlanId(p.id); setPriceChanged(false); syncUrl(m.country, p.id); }} />
-                <span className="flex-1"><span className="font-bold text-ink">{p.name}</span> · <span className="ltr-keep font-semibold">{money(p.priceCents, p.currency, lang)}</span> {p.periodMonths > 1 ? x.period(p.periodMonths) : t.pricing.perMonth}{p.periodMonths === 12 && <span className="ms-2 rounded-full bg-accent-soft px-2 py-0.5 text-xs font-bold text-accent-text">{x.twoFree}</span>}
+                <span className="flex-1"><span className="font-bold text-ink">{p.name}</span> · <span className="ltr-keep font-semibold">{money(p.priceCents, p.currency, lang)}</span> {p.periodMonths > 1 ? x.period(p.periodMonths) : t.pricing.perMonth}{p.periodMonths === 12 && <>{' '}<span className="ms-2 rounded-full bg-accent-soft px-2 py-0.5 text-xs font-bold text-accent-text">{x.twoFree}</span></>}
                   {p.trialDays > 0 && <span className="block text-sm text-accent-text">{x.free(p.trialDays)}</span>}</span>
               </label>
             ))}

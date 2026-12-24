@@ -55,6 +55,9 @@ export const netCents = (s: { priceCents: number; discountCents: number; discoun
   return Math.max(0, s.priceCents - s.discountCents * covered);
 };
 
+/** Fin des droits acquis : pendant l'essai, la fin de l'essai (meme si `endAt` n'a pas ete renseignee par un ancien demarrage). */
+export const accessEnd = (s: { status: string; endAt: Date | null; trialEndsAt: Date | null }) => (s.status === 'TRIAL' ? s.endAt ?? s.trialEndsAt : s.endAt);
+
 export const addPeriod = (d: Date, interval: BillingInterval, periodMonths?: number, tz = 'UTC') => addMonthsCal(d, periodMonths ?? (interval === 'YEARLY' ? 12 : 1), tz);
 /** Date et heure de fin dans le fuseau du commerce. */
 export const fmtEnd = (d: Date, tz: string) => new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short', timeZone: tz }).format(d);
@@ -163,7 +166,7 @@ export class BillingService {
     // Periode(s) deja reglee(s) AVANT l'ouverture : l'essai de sept jours reste complet, la periode payee demarre ensuite.
     const tzT = (await tx.merchant.findUniqueOrThrow({ where: { id: merchantId }, select: { timezone: true } })).timezone;
     const prepaid = s.paidPeriods > 0 ? addMonthsCal(end, s.paidPeriods * s.periodMonths, tzT) : null;
-    await tx.subscription.update({ where: { id: s.id }, data: { trialDays: days, trialEndsAt: end, renewAt: prepaid ?? end, startAt: s.startAt ?? now, reminderSentAt: null, ...(prepaid ? { status: 'ACTIVE', endAt: prepaid } : {}), ...(discountEndsAt ? { discountEndsAt } : {}) } });
+    await tx.subscription.update({ where: { id: s.id }, data: { trialDays: days, trialEndsAt: end, renewAt: prepaid ?? end, startAt: s.startAt ?? now, reminderSentAt: null, ...(prepaid ? { status: 'ACTIVE', endAt: prepaid } : { endAt: end }), ...(discountEndsAt ? { discountEndsAt } : {}) } });
     if (prepaid) await tx.merchant.update({ where: { id: merchantId }, data: { subscriptionStatus: 'ACTIVE' } });
     await tx.subscriptionEvent.create({ data: { subscriptionId: s.id, actorUserId: actorId, kind: 'trial_started', metadata: { endsAt: end.toISOString(), days } } });
     return end;
@@ -223,7 +226,8 @@ export class BillingService {
           // Reglement AVANT l'ouverture du programme : les sept jours d'essai restent complets ; la periode payee demarre apres l'essai.
           await tx.subscription.update({ where: { id: s.id }, data: { paidPeriods: { increment: 1 } } });
         } else {
-          const base = s.endAt && s.endAt > new Date() ? s.endAt : new Date(); // renouvellement anticipe : a partir de la fin des droits acquis
+          const cur = accessEnd(s);
+          const base = cur && cur > new Date() ? cur : new Date(); // renouvellement anticipe : a partir de la fin des droits acquis (essai de sept jours conserve)
           const end = addMonthsCal(base, s.periodMonths, tzP);
           await tx.subscription.update({ where: { id: s.id }, data: { status: 'ACTIVE', startAt: s.startAt ?? new Date(), endAt: end, renewAt: end, reminderSentAt: null, paidPeriods: { increment: 1 } } });
           await tx.merchant.update({ where: { id: s.merchantId }, data: { subscriptionStatus: 'ACTIVE' } });
