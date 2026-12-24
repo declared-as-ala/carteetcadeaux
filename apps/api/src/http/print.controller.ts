@@ -9,7 +9,8 @@ import { MailService } from '../common/mail.service';
 import { PrismaService } from '../prisma.service';
 import { Access, CurrentCtx, Ctx } from '../auth/auth.guard';
 import { AppConfig } from '../config';
-import { CustomFormat, Format, effectiveDesign, renderSupport } from '../design/design';
+import { CustomFormat, Format } from '../design/design';
+import { renderMerchantPoster } from '../design/ticket';
 import { currencyForCountry, money } from '../billing/billing.service';
 import { TemplatesService } from '../marketing/templates.service';
 import { sniffImage } from './admin.controller';
@@ -119,10 +120,8 @@ export class PrintController {
     const m = await this.prisma.merchant.findUniqueOrThrow({ where: { id: merchantId }, include: { program: true } });
     const map = p.visual as Record<string, string>;
     const f = (format && map[format]) || map.default || 'a5';
-    return renderSupport(custom ?? (f as Format), {
-      url: `${this.cfg.publicBaseUrl}/c/${m.slug}`, name: m.name, offer: m.offerText, reward: m.program!.rewardLabel, threshold: m.program!.threshold, design: effectiveDesign(m),
-      logo: m.logoData && m.logoMime ? { mime: m.logoMime, b64: Buffer.from(m.logoData).toString('base64') } : null,
-    });
+    // Meme composition et meme palette que l'affiche telechargeable ; le SVG obtenu est GELE dans la demande (un futur changement de couleur ne modifie jamais un BAT deja approuve).
+    return (await renderMerchantPoster(m, this.cfg.publicBaseUrl, custom ?? (f as Format))).svg;
   }
 
   /** Demande de devis (idempotente : un double clic ne cree jamais deux demandes). Aucun debit, aucune commande ferme. */

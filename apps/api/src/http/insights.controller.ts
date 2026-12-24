@@ -175,7 +175,7 @@ export class InsightsController {
     return rows.map((r) => ({
       lastPurchaseAt: r.last_purchase_at, neverPurchased: !r.last_purchase_at,
       inactiveDays: r.last_purchase_at ? Math.round((today - Date.parse(localDay(r.last_purchase_at))) / 86400_000) : null,
-      cardRef: r.id.slice(-8), firstName: r.first_name, stampCount: r.stamp_count, cardStatus: r.status, joinedAt: r.created_at, lastActivityAt: r.last_at,
+      cardId: r.id, cardRef: r.id.slice(-8), firstName: r.first_name, stampCount: r.stamp_count, cardStatus: r.status, joinedAt: r.created_at, lastActivityAt: r.last_at,
       visits: Number(r.visits), rewardsEarned: Number(r.earned), rewardsUsed: Number(r.used), rewardsAvailable: Number(r.avail), marketingConsent: r.consent,
     }));
   }

@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Headers, HttpCode, Inject, Param, ParseUUIDPipe, Post, Query, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, HttpCode, Inject, Param, ParseUUIDPipe, Patch, Post, Query, Res } from '@nestjs/common';
 import { Response } from 'express';
 import { AppError, E } from '../common/errors';
 import { normalizeEmail } from '../common/crypto';
@@ -45,7 +45,7 @@ export class ManagerController {
       this.prisma.invitation.findMany({ where: { merchantId: ctx.merchantId!, status: 'PENDING' }, orderBy: { createdAt: 'desc' } }),
     ]);
     return {
-      members: members.map((m) => ({ id: m.id, email: m.user.email, firstName: m.user.firstName, role: m.role, status: m.status, revokedAt: m.revokedAt, isSelf: m.userId === ctx.user.id })),
+      members: members.map((m) => ({ id: m.id, email: m.user.email, firstName: m.user.firstName, role: m.role, status: m.status, revokedAt: m.revokedAt, isSelf: m.userId === ctx.user.id, canServeFromList: m.role === 'MANAGER' || m.canServeFromList })),
       invitations: invitations.map((i) => ({ id: i.id, email: i.normalizedEmail, role: i.role, createdAt: i.createdAt })),
     };
   }
@@ -71,6 +71,18 @@ export class ManagerController {
     const r = await this.prisma.invitation.updateMany({ where: { id, merchantId: ctx.merchantId!, status: 'PENDING' }, data: { status: 'REVOKED', revokedAt: new Date() } });
     if (r.count !== 1) throw new AppError(404, 'INVITATION_INCONNUE', 'Invitation introuvable.');
     await this.audit.log({ actorUserId: ctx.user.id, merchantId: ctx.merchantId, action: 'invitation.revoked', targetType: 'invitation', targetId: id });
+  }
+
+  /** Habilitation explicite d'un salarie a servir un client depuis la liste (defaut : non). Les droits sont relus a chaque requete. */
+  @Patch('members/:id/serve-from-list')
+  @Access('manager')
+  async serveFromList(@CurrentCtx() ctx: Ctx, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const { allowed } = parse(z.object({ allowed: z.boolean() }), body);
+    const m = await this.prisma.membership.findFirst({ where: { id, merchantId: ctx.merchantId!, role: 'STAFF' } });
+    if (!m) throw new AppError(404, 'MEMBRE_INCONNU', 'Salarié introuvable.');
+    await this.prisma.membership.update({ where: { id }, data: { canServeFromList: allowed } });
+    await this.audit.log({ actorUserId: ctx.user.id, merchantId: ctx.merchantId, action: 'membership.serve_from_list', targetType: 'membership', targetId: id, metadata: { allowed } });
+    return { ok: true, canServeFromList: allowed };
   }
 
   /** Revocation : effet immediat (droits relus a chaque requete) + fermeture de toutes les sessions pro de la personne. */

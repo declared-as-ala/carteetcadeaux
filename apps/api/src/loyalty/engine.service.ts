@@ -133,13 +133,20 @@ export class EngineService {
   }
 
   // --------------------------------------------------------------- ACHAT
-  async addPurchase(a: Actor, cardId: string, key: string): Promise<OpResult> {
-    const r = await this.addPurchaseInner(a, cardId, key);
-    if (!r.replayed) this.detectAnomalies(a, cardId).catch(() => undefined);
+  /**
+   * `opts.expectedStamps` : solde affiche au commercant (service depuis la liste). S'il a change entre l'affichage et la confirmation,
+   * rien n'est credite : l'etat actuel est renvoye pour reconfirmation. Un rejeu de la MEME operation renvoie toujours son resultat.
+   */
+  async addPurchase(a: Actor, cardId: string, key: string, opts: { expectedStamps?: number; source?: string } = {}): Promise<OpResult> {
+    const r = await this.addPurchaseInner(a, cardId, key, opts.expectedStamps);
+    if (!r.replayed) {
+      this.detectAnomalies(a, cardId).catch(() => undefined);
+      this.audit.log({ actorUserId: a.userId, merchantId: a.merchantId, action: 'purchase.confirmed', targetType: 'card', targetId: cardId, metadata: { source: opts.source ?? 'camera', operationId: r.operationId, stampsAfter: r.stampsAfter, rewardCreated: r.rewardCreated } }).catch(() => undefined);
+    }
     return r;
   }
 
-  private async addPurchaseInner(a: Actor, cardId: string, key: string): Promise<OpResult> {
+  private async addPurchaseInner(a: Actor, cardId: string, key: string, expectedStamps?: number): Promise<OpResult> {
     const hash = sha256(`PURCHASE|${cardId}`);
     return this.run(a, key, 'PURCHASE', hash, async (tx) => {
       const card = await this.lockCard(tx, cardId, a.merchantId);
@@ -150,6 +157,9 @@ export class EngineService {
 
       const program = await tx.loyaltyProgram.findUniqueOrThrow({ where: { id: card.program_id } });
       const availBefore = await tx.reward.count({ where: { cardId, status: 'AVAILABLE' } });
+      if (expectedStamps !== undefined && expectedStamps !== card.stamp_count) {
+        throw new AppError(409, 'SOLDE_MODIFIE', 'Le solde de cette carte a changé depuis l’affichage : vérifiez la situation actuelle avant de confirmer.', { current: { stampCount: card.stamp_count, threshold: program.threshold, rewardsAvailable: availBefore } });
+      }
       const before = card.stamp_count;
       let after = before + 1;
       const opId = randomUUID();

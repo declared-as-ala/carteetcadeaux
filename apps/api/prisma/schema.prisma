@@ -218,6 +218,8 @@ model Membership {
   createdAt  DateTime     @default(now()) @map("created_at")
   revokedAt  DateTime?    @map("revoked_at")
   revokedBy  String?      @map("revoked_by") @db.Uuid
+  /// Habilitation explicite du salarie a creditier un achat depuis la liste des clients (le gerant l a toujours).
+  canServeFromList Boolean @default(false) @map("can_serve_from_list")
 
   merchant Merchant @relation(fields: [merchantId], references: [id])
   user     User     @relation(fields: [userId], references: [id])

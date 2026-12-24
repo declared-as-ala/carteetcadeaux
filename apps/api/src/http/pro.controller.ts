@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Headers, HttpCode, Inject, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
-import { E } from '../common/errors';
+import { AppError, E } from '../common/errors';
+import { AuditService } from '../common/audit.service';
 import { normalizeBackupCode } from '../common/crypto';
 import { parse, z } from '../common/zod';
 import { RateLimitService } from '../common/rate-limit.service';
@@ -18,6 +19,7 @@ export class ProController {
     @Inject(PrismaService) private prisma: PrismaService,
     @Inject(EngineService) private engine: EngineService,
     @Inject(RateLimitService) private limits: RateLimitService,
+    @Inject(AuditService) private audit: AuditService,
   ) {}
 
   /** Vue limitee d'une carte DU commerce de la session (jamais d'e-mail). */
@@ -69,18 +71,74 @@ export class ProController {
     return v;
   }
 
+  /** Service depuis la liste : reserve au gerant et aux salaries explicitement habilites. Camera et code de secours : inchanges. */
+  private async assertList(ctx: Ctx) {
+    if (ctx.role === 'MANAGER') return;
+    const m = await this.prisma.membership.findFirst({ where: { merchantId: ctx.merchantId!, userId: ctx.user.id, status: 'ACTIVE' }, select: { canServeFromList: true } });
+    if (!m?.canServeFromList) throw new AppError(403, 'ACCES_LISTE_NON_AUTORISE', 'Vous n’êtes pas habilité à servir un client depuis la liste : utilisez le scanner ou demandez l’habilitation au gérant.');
+  }
+
+  /**
+   * Recherche d'un client DU commerce par prenom ou fin de reference. Liste volontairement minimale : prenom, reference tronquee, statut.
+   * Plusieurs correspondances => jamais de choix automatique (les homonymes sont signales). Aucun QR, code, e-mail ni autre carte.
+   */
+  @Get('customers')
+  @Access('pro')
+  async customers(@CurrentCtx() ctx: Ctx, @Query('q') q?: string) {
+    await this.assertList(ctx);
+    const term = (q ?? '').trim().slice(0, 40);
+    if (term.length < 2) return { results: [], ambiguous: false };
+    await this.limits.hit(`cust-search:${ctx.user.id}`, 120, 60);
+    const hex = /^[0-9a-f]{3,12}$/i.test(term) ? term.toLowerCase() : null;
+    const rows = await this.prisma.$queryRaw<{ id: string; first_name: string | null; status: string }[]>`
+      SELECT c.id, u.first_name, c.status::text AS status FROM loyalty_cards c JOIN users u ON u.id = c.user_id
+      WHERE c.merchant_id = ${ctx.merchantId!}::uuid AND (u.first_name ILIKE ${term.replace(/[%_\\]/g, '\\$&') + '%'}
+        OR (${hex}::text IS NOT NULL AND right(c.id::text, length(${hex ?? ''}::text)) = ${hex ?? ''}::text))
+      ORDER BY u.first_name NULLS LAST, c.id LIMIT 30`;
+    const names = new Map<string, number>();
+    for (const r of rows) { const k = (r.first_name ?? '').toLowerCase(); names.set(k, (names.get(k) ?? 0) + 1); }
+    return {
+      results: rows.map((r) => ({ cardId: r.id, firstName: r.first_name, ref: r.id.slice(-4).toUpperCase(), status: r.status, sameName: (names.get((r.first_name ?? '').toLowerCase()) ?? 0) > 1 })),
+      ambiguous: rows.length > 1,
+    };
+  }
+
   @Post('cards/:id/purchases')
   @Access('pro')
   @HttpCode(200)
-  purchase(@CurrentCtx() ctx: Ctx, @Param('id', ParseUUIDPipe) id: string, @Headers('idempotency-key') key: string) {
-    return this.engine.addPurchase({ userId: ctx.user.id, merchantId: ctx.merchantId! }, id, idemKey(key));
+  async purchase(@CurrentCtx() ctx: Ctx, @Param('id', ParseUUIDPipe) id: string, @Headers('idempotency-key') key: string, @Headers('x-source') source?: string, @Headers('x-expected-stamps') expected?: string) {
+    const src = source === 'list' ? 'list' : source === 'backup' ? 'backup' : 'camera';
+    if (src === 'list') await this.assertList(ctx);
+    const exp = expected !== undefined && /^\d{1,3}$/.test(expected) ? Number(expected) : undefined;
+    try {
+      return await this.engine.addPurchase({ userId: ctx.user.id, merchantId: ctx.merchantId! }, id, idemKey(key), { source: src, expectedStamps: src === 'list' ? exp : undefined });
+    } catch (e) {
+      if (e instanceof AppError) this.audit.log({ actorUserId: ctx.user.id, merchantId: ctx.merchantId, action: 'purchase.refused', targetType: 'card', targetId: id, metadata: { source: src, code: e.code } }).catch(() => undefined);
+      throw e;
+    }
   }
 
+  /**
+   * Remise d'un cadeau. Depuis la liste, la preuve de presence est exigee : QR personnel OU code de secours de CETTE carte
+   * (jamais le simple choix d'une ligne), afin d'eviter une remise au mauvais client.
+   */
   @Post('rewards/:id/redeem')
   @Access('pro')
   @HttpCode(200)
-  redeem(@CurrentCtx() ctx: Ctx, @Param('id', ParseUUIDPipe) id: string, @Headers('idempotency-key') key: string) {
-    return this.engine.redeemReward({ userId: ctx.user.id, merchantId: ctx.merchantId! }, id, idemKey(key));
+  async redeem(@CurrentCtx() ctx: Ctx, @Param('id', ParseUUIDPipe) id: string, @Headers('idempotency-key') key: string, @Headers('x-source') source?: string, @Body() body?: unknown) {
+    if (source === 'list') {
+      await this.assertList(ctx);
+      const b = parse(z.object({ qr: z.string().min(8).max(300).optional(), code: z.string().min(4).max(32).optional() }).refine((v) => !!v.qr !== !!v.code, 'qr ou code'), body ?? {});
+      const rw = await this.prisma.reward.findFirst({ where: { id, merchantId: ctx.merchantId! }, include: { card: { select: { qrToken: true, backupCode: true } } } });
+      const ok = !!rw && (b.qr ? b.qr.trim().split('/').pop()!.trim() === rw.card.qrToken : normalizeBackupCode(b.code!) === rw.card.backupCode);
+      if (!ok) {
+        await this.limits.hit(`resolve-fail:u:${ctx.user.id}`, 10, 300);
+        throw new AppError(403, 'PREUVE_CARTE_REQUISE', 'Pour remettre un cadeau depuis la liste, présentez le QR personnel ou le code de secours du client.');
+      }
+    }
+    const r = await this.engine.redeemReward({ userId: ctx.user.id, merchantId: ctx.merchantId! }, id, idemKey(key));
+    if (!r.replayed) this.audit.log({ actorUserId: ctx.user.id, merchantId: ctx.merchantId, action: 'reward.redeemed', targetType: 'reward', targetId: id, metadata: { source: source === 'list' ? 'list' : 'camera', operationId: r.operationId } }).catch(() => undefined);
+    return r;
   }
 
   /** Resultat confirme d'une action (meme cle) : a consulter avant toute nouvelle tentative apres un doute reseau. */

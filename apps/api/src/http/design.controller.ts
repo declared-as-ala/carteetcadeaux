@@ -10,6 +10,7 @@ import { Access, CurrentCtx, Ctx } from '../auth/auth.guard';
 import { AppConfig } from '../config';
 import { FORMATS, Format, contrast, defaultDesign, designSchema, effectiveDesign, renderSupport } from '../design/design';
 import { sniffImage } from './admin.controller';
+import { POSTER_DEFAULTS, isHex, posterPalette, ratio, renderMerchantPoster, savedPalette } from '../design/ticket';
 
 const formatSchema = z.enum(Object.keys(FORMATS) as [Format, ...Format[]]);
 
@@ -86,16 +87,21 @@ export class DesignController {
     return { id: a.id, url: `/api/v1/public/assets/${a.id}` };
   }
 
-  private async support(merchantId: string, format: Format, q: { title?: string; subtitle?: string; draft?: string }) {
+  private async support(merchantId: string, format: Format, q: { title?: string; subtitle?: string; draft?: string; lang?: string; bg?: string; accent?: string }) {
     const m = await this.prisma.merchant.findUnique({ where: { id: merchantId }, include: { program: true } });
     if (!m?.program) throw new AppError(404, 'COMMERCE_INCONNU', 'Commerce introuvable.');
-    const draft = q.draft === '1' ? designSchema.safeParse(m.cardDesignDraft) : null;
-    const design = draft?.success ? draft.data : effectiveDesign(m);
-    return renderSupport(format, {
-      url: `${this.cfg.publicBaseUrl}/c/${m.slug}`, name: m.name, offer: m.offerText, reward: m.program.rewardLabel, threshold: m.program.threshold, design,
-      logo: m.logoData && m.logoMime ? { mime: m.logoMime, b64: Buffer.from(m.logoData).toString('base64') } : null,
-      title: q.title?.slice(0, 40), subtitle: q.subtitle?.slice(0, 90),
-    });
+    // Affiche unique « Ticket fidelite » : couleurs enregistrees du commerce (ou palette d'apercu `bg`/`accent`), jamais celles de la carte client.
+    return (await renderMerchantPoster(m, this.cfg.publicBaseUrl, format, { title: q.title?.slice(0, 40), subtitle: q.subtitle?.slice(0, 90), lang: q.lang as 'fr', bg: q.bg, accent: q.accent })).svg;
+  }
+
+  /** Palette de l'affiche : enregistree par commerce, avec les references (modele original, couleurs de la carte) et les avertissements de contraste. */
+  private async posterState(merchantId: string, bgQ?: string, accentQ?: string) {
+    const m = await this.prisma.merchant.findUniqueOrThrow({ where: { id: merchantId } });
+    const saved = savedPalette(m.posterColors);
+    const d = effectiveDesign(m);
+    const bg = isHex(bgQ) ? bgQ : saved?.bg ?? POSTER_DEFAULTS.bg, accent = isHex(accentQ) ? accentQ : saved?.accent ?? POSTER_DEFAULTS.accent;
+    const p = posterPalette(bg, accent);
+    return { bg: p.bg, accent: p.accent, saved: !!saved, defaults: POSTER_DEFAULTS, card: { bg: d.colors.primary.toUpperCase(), accent: d.colors.secondary.toUpperCase() }, warnings: p.warnings, accentRatio: Math.round(ratio(p.accent, p.bg) * 10) / 10 };
   }
 
   private sendSvg(res: Response, svg: string, name: string, inline: boolean) {
@@ -121,6 +127,22 @@ export class DesignController {
   mAsset(@CurrentCtx() ctx: Ctx, @Param('kind') kind: string, @Req() req: { body: unknown; headers: Record<string, string> }) { return this.uploadAsset(ctx.user.id, ctx.merchantId!, kind, req); }
   @Delete('manager/assets/:id') @Access('manager') @HttpCode(204)
   async mDelAsset(@CurrentCtx() ctx: Ctx, @Param('id', ParseUUIDPipe) id: string) { await this.deleteAsset(ctx.user.id, ctx.merchantId!, id); }
+  @Get('manager/poster-colors') @Access('manager')
+  mPoster(@CurrentCtx() ctx: Ctx, @Query() q: Record<string, string>) { return this.posterState(ctx.merchantId!, q.bg, q.accent); }
+  @Put('manager/poster-colors') @Access('manager')
+  async mPosterSave(@CurrentCtx() ctx: Ctx, @Body() body: unknown) {
+    const hex = z.string().regex(/^#[0-9A-Fa-f]{6}$/);
+    const b = parse(z.object({ bg: hex, accent: hex }), body);
+    await this.prisma.merchant.update({ where: { id: ctx.merchantId! }, data: { posterColors: { bg: b.bg.toUpperCase(), accent: b.accent.toUpperCase() } } }); // propre a ce commerce ; la carte client ne change pas
+    await this.audit.log({ actorUserId: ctx.user.id, merchantId: ctx.merchantId, action: 'poster.colors_saved', metadata: b });
+    return this.posterState(ctx.merchantId!);
+  }
+  @Delete('manager/poster-colors') @Access('manager')
+  async mPosterReset(@CurrentCtx() ctx: Ctx) {
+    await this.prisma.merchant.update({ where: { id: ctx.merchantId! }, data: { posterColors: Prisma.DbNull } });
+    await this.audit.log({ actorUserId: ctx.user.id, merchantId: ctx.merchantId, action: 'poster.colors_reset' });
+    return this.posterState(ctx.merchantId!);
+  }
   @Get('manager/supports/:format') @Access('manager')
   async mSupport(@CurrentCtx() ctx: Ctx, @Param('format') f: string, @Query() q: Record<string, string>, @Res() res: Response) {
     const format = parse(formatSchema, f);

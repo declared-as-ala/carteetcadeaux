@@ -56,7 +56,7 @@ export default function Stats() {
             <div className="space-y-5">
               <div className="grid gap-5 xl:grid-cols-[1.4fr_1fr]">
                 <section className="panel" aria-labelledby="apj"><h2 id="apj" className="text-lg font-bold">Activité par jour</h2>
-                  <div className="mt-3"><LineChart title="Activité par jour" labels={c.daily.map((x) => x.day)} series={[{ name: 'Visites (tampons)', color: 'var(--brand)', values: c.daily.map((x) => x.stamps) }, { name: 'Inscriptions', color: '#2563eb', values: c.daily.map((x) => x.signups) }]} /></div></section>
+                  <div className="mt-3"><LineChart title="Activité par jour" labels={c.daily.map((x) => x.day)} series={[{ name: 'Achats validés (tampons distribués)', color: 'var(--brand)', values: c.daily.map((x) => x.stamps) }, { name: 'Inscriptions', color: '#2563eb', values: c.daily.map((x) => x.signups) }]} /></div></section>
                 <section className="panel" aria-labelledby="arc"><h2 id="arc" className="flex items-center gap-2 text-lg font-bold">Activité récente <LiveIndicator /></h2>
                   {recent.length === 0 ? <p className="mt-2 text-sm text-muted">Aucune opération pour l’instant.</p> : (
                     <ul aria-live="polite" className="mt-2 divide-y divide-line text-sm">{recent.map((o) => <li key={o.id} className="flex items-center justify-between gap-2 py-2"><span className="min-w-0 truncate"><Badge tone={o.type === 'PURCHASE' ? 'brand' : o.type === 'REWARD_REDEMPTION' ? 'ok' : 'warn'}>{o.type === 'PURCHASE' ? 'Achat' : o.type === 'REWARD_REDEMPTION' ? 'Cadeau' : 'Correction'}</Badge> {o.client ?? 'Client'}</span><span className="shrink-0 text-muted">{fmtDate(o.at)}</span></li>)}</ul>
@@ -95,7 +95,7 @@ export default function Stats() {
             <div className="grid gap-5 xl:grid-cols-2">
               <section className="panel xl:col-span-2" aria-labelledby="c1"><h2 id="c1" className="text-lg font-bold">Évolution quotidienne</h2>
                 <div className="mt-3"><LineChart title="Évolution quotidienne" labels={c.daily.map((x) => x.day)} series={[
-                  { name: 'Visites (tampons)', color: 'var(--brand)', values: c.daily.map((x) => x.stamps) },
+                  { name: 'Achats validés (tampons distribués)', color: 'var(--brand)', values: c.daily.map((x) => x.stamps) },
                   { name: 'Inscriptions', color: '#2563eb', values: c.daily.map((x) => x.signups) },
                   { name: 'Cadeaux gagnés', color: 'var(--accent)', values: c.daily.map((x) => x.rewardsEarned) },
                   { name: 'Cadeaux utilisés', color: '#7c3aed', values: c.daily.map((x) => x.rewardsRedeemed) }]} /></div></section>

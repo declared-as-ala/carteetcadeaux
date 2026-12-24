@@ -186,4 +186,9 @@ export const EXTRA_ROUTES = [
   r('get', '/v1/admin/referrals', 'Parrainage', 'admin', 'Suivi des parrainages', { query: ['status'] }),
   r('get', '/v1/admin/revenue', 'Revenus', 'admin', 'Tableau de bord des revenus (DT et € séparés)', { query: ['from', 'to', 'country', 'currency', 'plan', 'method', 'granularity'] }),
   r('get', '/v1/admin/revenue.csv', 'Revenus', 'admin', 'Export CSV des encaissements', { binary: 'text/csv', query: ['from', 'to', 'country', 'currency', 'plan', 'method'] }),
+  r('get', '/v1/manager/poster-colors', 'Affiche', 'manager', 'Palette de l’affiche Ticket fidélité (enregistrée, défauts, couleurs de la carte, avertissements)', { query: ['bg', 'accent'] }),
+  r('put', '/v1/manager/poster-colors', 'Affiche', 'manager', 'Enregistre la palette de l’affiche pour ce commerce'),
+  r('delete', '/v1/manager/poster-colors', 'Affiche', 'manager', 'Rétablit le modèle original'),
+  r('get', '/v1/pro/customers', 'Service', 'pro', 'Recherche de clients du commerce (prénom ou fin de référence)', { query: ['q'] }),
+  r('patch', '/v1/manager/members/{id}/serve-from-list', 'Équipe', 'manager', 'Habilite un salarié à servir un client depuis la liste'),
 ];
