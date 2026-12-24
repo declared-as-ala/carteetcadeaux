@@ -4,14 +4,16 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { ExportLink, day } from '@/components/kit';
 import { Badge, EmptyState, Loading, PageHeader, Skeleton } from '@/components/ui';
+import { ServeClient } from '@/components/ServeClient';
 
-interface C { cardRef: string; firstName: string | null; stampCount: number; cardStatus: string; joinedAt: string; lastActivityAt: string | null; visits: number; rewardsEarned: number; rewardsUsed: number; rewardsAvailable: number; marketingConsent: boolean; lastPurchaseAt: string | null; inactiveDays: number | null; neverPurchased: boolean }
+interface C { cardId: string; cardRef: string; firstName: string | null; stampCount: number; cardStatus: string; joinedAt: string; lastActivityAt: string | null; visits: number; rewardsEarned: number; rewardsUsed: number; rewardsAvailable: number; marketingConsent: boolean; lastPurchaseAt: string | null; inactiveDays: number | null; neverPurchased: boolean }
 
 /** Analyse des clients du commerce : prenom et reference de carte uniquement (jamais d'e-mail). */
 export default function Clients() {
   const [q, setQ] = useState({ q: '', filter: 'all', sort: 'last' });
   const [rows, setRows] = useState<C[] | null>(null);
   const [top, setTop] = useState<C[]>([]);
+  const [open, setOpen] = useState<string | null>(null);
   const load = useCallback(() => { const p = new URLSearchParams({ ...q, limit: '200' }); api<C[]>(`/v1/manager/insights/customers?${p}`).then(setRows).catch(() => setRows([])); }, [q]);
   useEffect(() => { const h = setTimeout(load, q.q ? 250 : 0); return () => clearTimeout(h); }, [load, q.q]);
   useEffect(() => { api<C[]>('/v1/manager/insights/customers?sort=visits&limit=5').then((r) => setTop(r.filter((x) => x.visits > 0))).catch(() => undefined); }, []);
@@ -30,14 +32,16 @@ export default function Clients() {
         <select className="field" aria-label="Tri" value={q.sort} onChange={(e) => setQ({ ...q, sort: e.target.value })}><option value="last">Dernière activité</option><option value="visits">Nombre de visites</option><option value="joined">Date d’inscription</option><option value="rewards">Cadeaux gagnés</option></select>
       </div>
       {!rows ? <Loading><Skeleton className="h-64" /></Loading> : rows.length === 0 ? <EmptyState icon={<Users className="h-5 w-5" />} title="Aucun client">Aucun client ne correspond. Imprimez votre QR code pour recevoir vos premières inscriptions.</EmptyState> : (
-        <div className="panel-flush"><table className="tbl tbl-stack"><thead><tr><th>Client</th><th>Visites</th><th>Tampons</th><th>Inscription</th><th>Dernier achat validé</th><th>Cadeaux</th><th>Carte</th></tr></thead>
+        <div className="panel-flush"><table className="tbl tbl-stack"><thead><tr><th>Client</th><th>Visites</th><th>Tampons</th><th>Inscription</th><th>Dernier achat validé</th><th>Cadeaux</th><th>Carte</th><th><span className="sr-only">Action</span></th></tr></thead>
           <tbody>{rows.map((c) => <tr key={c.cardRef}>
             <td data-label="Client" className="font-semibold">{c.firstName ?? '—'}<span className="block font-mono text-xs font-normal text-muted">…{c.cardRef}</span></td>
             <td data-label="Visites" className="tnum">{c.visits}</td><td data-label="Tampons" className="tnum">{c.stampCount}</td>
             <td data-label="Inscription" className="text-sm">{day(c.joinedAt)}</td><td data-label="Dernier achat validé" className="text-sm">{c.neverPurchased ? <Badge tone="neutral">Jamais d’achat</Badge> : <>{day(c.lastPurchaseAt)}{c.inactiveDays !== null && <span className={`block text-xs ${c.inactiveDays >= 30 ? 'font-bold text-warn' : 'text-muted'}`}>{c.inactiveDays} j sans achat</span>}</>}</td>
             <td data-label="Cadeaux" className="text-sm">{c.rewardsEarned} gagné(s) · {c.rewardsUsed} utilisé(s){c.rewardsAvailable > 0 && <Badge tone="cyan"><Gift aria-hidden className="h-3 w-3" />{c.rewardsAvailable} dispo</Badge>}</td>
-            <td data-label="Carte"><Badge tone={c.cardStatus === 'ACTIVE' ? 'ok' : 'neutral'}>{c.cardStatus === 'ACTIVE' ? 'Active' : 'Fermée'}</Badge>{c.marketingConsent ? <Badge tone="brand">Offres acceptées</Badge> : <Badge tone="neutral">Offres refusées</Badge>}</td></tr>)}</tbody></table></div>
+            <td data-label="Carte"><Badge tone={c.cardStatus === 'ACTIVE' ? 'ok' : 'neutral'}>{c.cardStatus === 'ACTIVE' ? 'Active' : 'Fermée'}</Badge>{c.marketingConsent ? <Badge tone="brand">Offres acceptées</Badge> : <Badge tone="neutral">Offres refusées</Badge>}</td>
+            <td data-label="Action">{c.cardStatus === 'ACTIVE' && <button className="btn btn-primary btn-sm" onClick={() => setOpen(c.cardId)}>Ouvrir la carte</button>}</td></tr>)}</tbody></table></div>
       )}
+      {open && <ServeClient cardId={open} onClose={() => { setOpen(null); load(); }} />}
     </div>
   );
 }

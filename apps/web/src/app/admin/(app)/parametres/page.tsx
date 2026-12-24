@@ -21,7 +21,7 @@ export default function Parametres() {
   async function save(e: React.FormEvent) {
     e.preventDefault(); setBusy('save'); setMsg(null);
     const body: S = {};
-    for (const k of ['legal.cgu', 'legal.privacy', 'legal.mentions', 'legal.controller', 'legal.hosting', 'legal.retention', 'legal.processors', 'contact.email', 'contact.phone', 'contact.whatsapp', 'contact.address', 'print.notifyEmail', 'print.products', 'mail.testRecipients']) if (v(k) !== '') body[k] = String(v(k));
+    for (const k of ['legal.cgu', 'legal.privacy', 'legal.mentions', 'legal.controller', 'legal.hosting', 'legal.retention', 'legal.processors', 'contact.email', 'contact.phone', 'contact.whatsapp', 'contact.address', 'print.notifyEmail', 'print.products', 'mail.testRecipients', 'reminders.trialDays', 'reminders.paidDays']) if (v(k) !== '') body[k] = String(v(k));
     for (const k of ['trial.days', 'billing.graceDays', 'marketing.maxPerWeek']) if (v(k) !== '') body[k] = Number(v(k));
     try { await api('/v1/admin/settings', { method: 'PUT', body }); setMsg({ ok: true, t: 'Paramètres enregistrés.' }); } catch (x) { setMsg({ ok: false, t: x instanceof ApiError ? x.message : 'Erreur' }); } finally { setBusy(null); }
   }
@@ -67,6 +67,10 @@ export default function Parametres() {
             <div><label className="label" htmlFor="r1">Essai par défaut (jours)</label><input id="r1" type="number" min={0} max={365} className="field" value={v('trial.days')} onChange={(e) => set('trial.days', e.target.value)} placeholder="3" /><p className="hint">Décompté à partir de la première activation effective du commerce, jamais pendant la préparation.</p></div>
             <div><label className="label" htmlFor="r2">Délai de grâce des impayés (jours)</label><input id="r2" type="number" min={0} max={90} className="field" value={v('billing.graceDays')} onChange={(e) => set('billing.graceDays', e.target.value)} placeholder="15" /></div>
             <div><label className="label" htmlFor="r3">Messages commerciaux max. / client / semaine</label><input id="r3" type="number" min={1} max={14} className="field" value={v('marketing.maxPerWeek')} onChange={(e) => set('marketing.maxPerWeek', e.target.value)} placeholder="2" /></div>
+          </section>
+          <section className="panel grid gap-3 sm:grid-cols-2" aria-labelledby="rm"><h2 id="rm" className="text-lg font-bold sm:col-span-2">Rappels avant expiration</h2>
+            <div><label className="label" htmlFor="reminders.trialDays">Avant la fin de l’essai (jours)</label><input id="reminders.trialDays" className="field" placeholder="2,1" value={v('reminders.trialDays')} onChange={(e) => set('reminders.trialDays', e.target.value)} /><p className="hint">Séparés par des virgules. Valeurs de départ : 2 et 1.</p></div>
+            <div><label className="label" htmlFor="reminders.paidDays">Avant la fin d’une période payée (jours)</label><input id="reminders.paidDays" className="field" placeholder="7,1" value={v('reminders.paidDays')} onChange={(e) => set('reminders.paidDays', e.target.value)} /><p className="hint">Messages de service envoyés au gérant (espace + e-mail), jamais en double. Valeurs de départ : 7 et 1.</p></div>
           </section>
           <section className="panel grid gap-3" aria-labelledby="mt"><h2 id="mt" className="text-lg font-bold">Boîtes de test autorisées</h2>
             <div><label className="label" htmlFor="mail.testRecipients">Adresses autorisées pour les e-mails de test (séparées par des virgules)</label><input id="mail.testRecipients" className="field" value={v('mail.testRecipients')} onChange={(e) => set('mail.testRecipients', e.target.value)} /><p className="hint">Les envois de test des modèles ne partent que vers votre adresse, l’e-mail de contact ou ces adresses. Jamais vers des clients.</p></div>

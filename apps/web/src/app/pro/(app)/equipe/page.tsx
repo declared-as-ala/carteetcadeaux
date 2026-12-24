@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '@/lib/api';
 import { Badge, Dialog, EmptyState, Loading, Notice, PageHeader, Skeleton } from '@/components/ui';
 
-interface Member { id: string; email: string; firstName: string | null; role: 'STAFF' | 'MANAGER'; status: 'ACTIVE' | 'REVOKED'; isSelf: boolean }
+interface Member { id: string; email: string; firstName: string | null; role: 'STAFF' | 'MANAGER'; status: 'ACTIVE' | 'REVOKED'; isSelf: boolean; canServeFromList?: boolean }
 interface Team { members: Member[]; invitations: { id: string; email: string; role: string }[] }
 const roleLabel = (r: string) => (r === 'MANAGER' ? 'Gérant' : 'Salarié');
 
@@ -60,6 +60,9 @@ export default function Equipe() {
                     <p className="font-semibold [overflow-wrap:anywhere]">{m.email} {m.isSelf && <span className="font-normal text-muted">(vous)</span>}</p>
                     <p className="mt-1 flex flex-wrap gap-1.5"><Badge tone={m.role === 'MANAGER' ? 'brand' : 'neutral'}>{roleLabel(m.role)}</Badge><Badge tone={m.status === 'ACTIVE' ? 'ok' : 'danger'} dot>{m.status === 'ACTIVE' ? 'Actif' : 'Accès révoqué'}</Badge></p>
                   </div>
+                  {m.status === 'ACTIVE' && m.role === 'STAFF' && (
+                    <label className="flex min-h-[44px] items-center gap-2 text-sm"><input type="checkbox" className="h-5 w-5 accent-[var(--brand)]" checked={!!m.canServeFromList} disabled={busy}
+                      onChange={(e) => run(() => api(`/v1/manager/members/${m.id}/serve-from-list`, { method: 'PATCH', body: { allowed: e.target.checked } }), e.target.checked ? 'Habilitation accordée : ce salarié peut servir un client depuis la liste.' : 'Habilitation retirée.')} />Peut servir un client depuis la liste</label>)}
                   {m.status === 'ACTIVE' && !m.isSelf && (
                     <div className="flex flex-wrap gap-2">
                       <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => run(() => api(`/v1/manager/members/${m.id}/sessions/revoke`, { method: 'POST' }), 'Sessions fermées.')}>Fermer ses sessions</button>

@@ -604,7 +604,7 @@ export class AdminController {
   }
 
   /** Parametres de plateforme modifiables (documents juridiques, coordonnees, essai). Cles autorisees uniquement. */
-  static SETTING_KEYS = ['legal.cgu', 'legal.privacy', 'legal.mentions', 'contact.email', 'contact.phone', 'contact.whatsapp', 'contact.address', 'trial.days', 'billing.graceDays', 'marketing.maxPerWeek', 'print.notifyEmail', 'print.products', 'mail.testRecipients', 'legal.controller', 'legal.hosting', 'legal.retention', 'legal.processors'] as const;
+  static SETTING_KEYS = ['legal.cgu', 'legal.privacy', 'legal.mentions', 'contact.email', 'contact.phone', 'contact.whatsapp', 'contact.address', 'trial.days', 'billing.graceDays', 'marketing.maxPerWeek', 'print.notifyEmail', 'print.products', 'mail.testRecipients', 'reminders.trialDays', 'reminders.paidDays', 'legal.controller', 'legal.hosting', 'legal.retention', 'legal.processors'] as const;
 
   @Get('settings')
   @Access('admin')

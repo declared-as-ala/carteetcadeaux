@@ -236,6 +236,6 @@ export class BillingController {
     const net = netCents(s, s.status === 'TRIAL' && s.trialEndsAt ? s.trialEndsAt : new Date());
     // Montant du aujourd hui : 0 pendant l essai (un essai n est pas une recette) ; prix net si un paiement est attendu.
     const dueTodayCents = ['PENDING_PAYMENT', 'EXPIRED'].includes(s.status) ? net : 0;
-    return { subscription: { status: s.status, interval: s.interval, priceCents: s.priceCents, discountCents: s.discountCents, currency: s.currency, trialEndsAt: s.trialEndsAt, trialDays: s.trialDays, trialPending: s.status === 'TRIAL' && !s.trialEndsAt, dueTodayCents, nextDueAt: s.status === 'TRIAL' ? s.trialEndsAt : s.renewAt, timezone: m.timezone, merchantStatus: m.status, startAt: s.startAt, endAt: s.endAt, renewAt: s.renewAt, plan: s.plan ? { name: s.plan.name, features: s.plan.features } : null }, invoices };
+    return { subscription: { status: s.status, interval: s.interval, periodMonths: s.periodMonths, paidPeriods: s.paidPeriods, priceCents: s.priceCents, discountCents: s.discountCents, currency: s.currency, trialEndsAt: s.trialEndsAt, trialDays: s.trialDays, trialPending: s.status === 'TRIAL' && !s.trialEndsAt, dueTodayCents, nextDueAt: s.status === 'TRIAL' ? s.trialEndsAt : s.renewAt, timezone: m.timezone, merchantStatus: m.status, startAt: s.startAt, endAt: s.endAt, renewAt: s.renewAt, plan: s.plan ? { name: s.plan.name, features: s.plan.features } : null }, invoices };
   }
 }

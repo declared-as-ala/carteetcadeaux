@@ -23,7 +23,7 @@ export async function uploadBinary<T = { logoUrl: string }>(path: string, file: 
 }
 export const setCsrf = (t: string | null) => { csrf = t; if (!t) closeRealtime(); };
 
-interface Opts { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown; idem?: string; timeoutMs?: number }
+interface Opts { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown; idem?: string; timeoutMs?: number; headers?: Record<string, string> }
 
 export async function api<T = unknown>(path: string, o: Opts = {}): Promise<T> {
   const method = o.method ?? 'GET';
@@ -39,6 +39,7 @@ export async function api<T = unknown>(path: string, o: Opts = {}): Promise<T> {
         ...(o.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         ...(method !== 'GET' && csrf ? { 'X-CSRF-Token': csrf } : {}),
         ...(o.idem ? { 'Idempotency-Key': o.idem } : {}),
+        ...(o.headers ?? {}),
       },
       body: o.body !== undefined ? JSON.stringify(o.body) : undefined,
     });

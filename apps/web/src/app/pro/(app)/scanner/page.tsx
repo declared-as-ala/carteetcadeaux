@@ -1,5 +1,5 @@
 'use client';
-import { Camera, Gift, Keyboard, ScanLine, Ticket, WifiOff } from 'lucide-react';
+import { Camera, Gift, Keyboard, ScanLine, Search, Ticket, WifiOff } from 'lucide-react';
 import jsQR from 'jsqr';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api, fmtDate, newKey } from '@/lib/api';
@@ -7,6 +7,7 @@ import { useRealtime } from '@/lib/realtime';
 import { StampDots } from '@/components/LoyaltyCard';
 import { Badge, Notice, Spinner } from '@/components/ui';
 import { useProMe } from '@/lib/proContext';
+import { ClientSearch } from '@/components/ServeClient';
 
 interface CardInfo {
   cardId: string; clientLabel: string; stampCount: number; threshold: number; rewardLabel: string; rewardsAvailable: number;
@@ -57,7 +58,7 @@ function beep(ok: boolean) {
 export default function Scanner() {
   const me = useProMe();
   const writable = me.merchant!.status === 'ACTIVE';
-  const [mode, setMode] = useState<'camera' | 'code'>('camera');
+  const [mode, setMode] = useState<'camera' | 'code' | 'search'>('camera');
   const [cam, setCam] = useState<'off' | 'starting' | 'on' | 'denied' | 'unavailable'>('off');
   const [code, setCode] = useState('');
   const [card, setCard] = useState<CardInfo | null>(null);
@@ -168,7 +169,7 @@ export default function Scanner() {
     const key = purchaseKey.current;
     setPhase({ t: 'pending', what: 'Ajout de l’achat…' });
     try {
-      const r = await api<OpResult>(`/v1/pro/cards/${card.cardId}/purchases`, { method: 'POST', idem: key });
+      const r = await api<OpResult>(`/v1/pro/cards/${card.cardId}/purchases`, { method: 'POST', idem: key, headers: { 'X-Source': mode === 'code' ? 'backup' : 'camera' } });
       onSuccess(r, 'purchase');
     } catch (e) {
       if (e instanceof ApiError && e.uncertain) await checkStatus('purchase', key, card.cardId);
@@ -223,13 +224,13 @@ export default function Scanner() {
       {!card && (
         <section aria-labelledby="scan-t" className="rise">
           <h1 id="scan-t" className="sr-only">Scanner une carte</h1>
-          <div role="tablist" aria-label="Mode de recherche" className="mb-4 grid grid-cols-2 rounded-2xl bg-[#efe9db] p-1">
-            {(['camera', 'code'] as const).map((m) => (
+          <div role="tablist" aria-label="Mode de recherche" className="mb-4 grid grid-cols-3 rounded-2xl bg-[#efe9db] p-1">
+            {(['camera', 'code', 'search'] as const).map((m) => (
               <button key={m} role="tab" aria-selected={mode === m}
                       className={`flex min-h-[48px] items-center justify-center gap-2 rounded-xl text-[15px] font-semibold transition-colors ${mode === m ? 'bg-card text-ink shadow-sm' : 'text-muted hover:text-ink'}`}
                       onClick={() => { setMode(m); if (m === 'camera') startCam(); else stopCam(); }}>
-                {m === 'camera' ? <Camera aria-hidden className="h-[18px] w-[18px]" /> : <Keyboard aria-hidden className="h-[18px] w-[18px]" />}
-                {m === 'camera' ? 'Caméra' : 'Code de secours'}
+                {m === 'camera' ? <Camera aria-hidden className="h-[18px] w-[18px]" /> : m === 'code' ? <Keyboard aria-hidden className="h-[18px] w-[18px]" /> : <Search aria-hidden className="h-[18px] w-[18px]" />}
+                {m === 'camera' ? 'Caméra' : m === 'code' ? 'Code de secours' : 'Rechercher un client'}
               </button>
             ))}
           </div>
@@ -264,6 +265,7 @@ export default function Scanner() {
           {cam === 'denied' && <Notice tone="warn" className="mt-3">Caméra refusée. Autorisez-la dans les réglages du navigateur, ou saisissez le code de secours affiché sur la carte du client.</Notice>}
           {cam === 'unavailable' && <Notice tone="warn" className="mt-3">Caméra indisponible (ou connexion non sécurisée). Saisissez le code de secours du client.</Notice>}
 
+          {mode === 'search' && <div className="panel"><ClientSearch /></div>}
           {mode === 'code' && (
             <form className="panel space-y-3" onSubmit={(e) => { e.preventDefault(); resolve({ code }); }}>
               <label className="label" htmlFor="bk">Code de secours du client</label>

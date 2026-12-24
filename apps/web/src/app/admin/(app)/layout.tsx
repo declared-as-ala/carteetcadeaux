@@ -1,5 +1,5 @@
 'use client';
-import { Printer, CreditCard, FileText, Inbox, LayoutDashboard, LifeBuoy, Mails, ScrollText, Settings, ShieldCheck, Store, Ticket } from 'lucide-react';
+import { Banknote, Gift, LineChart, Printer, CreditCard, FileText, Inbox, LayoutDashboard, LifeBuoy, Mails, ScrollText, Settings, ShieldCheck, Store, Ticket } from 'lucide-react';
 import { api, setCsrf } from '@/lib/api';
 import { useMe } from '@/lib/useMe';
 import { AppShell, NavItem } from '@/components/AppShell';
@@ -20,6 +20,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     { href: '/admin/commerces', label: 'Commerces', icon: <Store className={ic} /> },
     { href: '/admin/abonnements', label: 'Abonnements', icon: <CreditCard className={ic} /> },
     { href: '/admin/support', label: 'Support', icon: <LifeBuoy className={ic} /> },
+    { href: '/admin/paiements', label: 'Paiements', icon: <Banknote className={ic} /> },
+    { href: '/admin/revenus', label: 'Revenus', icon: <LineChart className={ic} />, primary: false },
+    { href: '/admin/parrainages', label: 'Parrainages', icon: <Gift className={ic} />, primary: false },
     { href: '/admin/codes-promo', label: 'Codes promo', icon: <Ticket className={ic} />, primary: false },
     { href: '/admin/modeles-email', label: 'Modèles d’e-mails', icon: <Mails className={ic} />, primary: false },
     { href: '/admin/textes-juridiques', label: 'Textes juridiques', icon: <FileText className={ic} />, primary: false },
